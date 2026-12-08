@@ -20,6 +20,7 @@ picpac 是一个个人物品管理手机 app 的后端服务。
 - 用户上传头像的 `avatar_url` 指向后端生成的 display 图，`avatar_source_url` 指向上传原图；默认头像不区分 source/display，两个字段返回同一个默认头像 URL。
 - `photos[].image_url` 指向后端生成的 display 图；`photos[].source_image_url` 指向上传原图。
 - 当前上传图片支持 JPEG、PNG、GIF；display 图统一生成为 JPEG。
+- JPEG display 图生成前按 EXIF Orientation 校正旋转/镜像，再等比例缩放；source 保留原图。已有 display 图片需要重新上传后才会重新生成。
 - 前端不应长期持久化这些 URL；如果图片访问过期，应重新请求相关列表/详情/用户接口获取新 URL。
 - 后端持久化 OSS object key，不把带 `Expires`、`OSSAccessKeyId`、`Signature` 的 URL 写入 MongoDB。
 

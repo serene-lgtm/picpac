@@ -21,6 +21,8 @@ func buildDisplayImage(body []byte) ([]byte, string, error) {
 		return nil, "", fmt.Errorf("decode image: %w", err)
 	}
 
+	// Bake camera orientation into pixels before stripping JPEG metadata.
+	source = orientImage(source, jpegOrientation(body))
 	display := resizeImageWithin(source, displayImageMaxSide)
 	var output bytes.Buffer
 	if err := jpeg.Encode(&output, display, &jpeg.Options{Quality: displayImageJPEGQuality}); err != nil {
