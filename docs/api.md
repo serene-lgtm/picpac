@@ -1024,6 +1024,8 @@ curl -X PATCH 'http://localhost:9090/api/v1/me/profile' \
 - 逻辑删除单个 item
 - 只允许删除当前登录用户自己的 item
 - 删除后会把 `status` 置为 `deleted`，不会真的从 MongoDB 中移除
+- 同一事务内从当前用户所有未删除的套组和清单移除该物品，更新受影响记录的 `updated_at`。清单仅移除 `reference_type=item` 且 `reference_id` 匹配的全部条目（含已勾选），保留快照。任一步失败均回滚。
+- 套组和清单即使变空也会保留。列表、搜索和详情返回的 `items` 只保留状态为 `created` 的物品引用和清单独立快照，排除已删除或不存在的物品。客户端按剩余条目计算数量和勾选进度，无需另行调用移除接口。
 
 路径参数：
 - `item_id`: string，必填，item 主键

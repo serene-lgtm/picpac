@@ -161,7 +161,11 @@ func (r *ItemRepository) GetByID(ctx context.Context, itemID bson.ObjectID) (*do
 // Update replaces the item document with the given ID.
 func (r *ItemRepository) Update(ctx context.Context, item *domain.Item) error {
 	doc := newItemDocument(item)
-	result, err := r.collection.ReplaceOne(ctx, bson.M{"_id": doc.ID}, doc)
+	result, err := r.collection.ReplaceOne(ctx, bson.M{
+		"_id": doc.ID,
+		"uid": doc.UserID,
+		"st":  bson.M{"$ne": domain.ItemStatusDeleted},
+	}, doc)
 	if err != nil {
 		return err
 	}
@@ -172,25 +176,72 @@ func (r *ItemRepository) Update(ctx context.Context, item *domain.Item) error {
 	return nil
 }
 
-// DeleteByID logically deletes the item with the given ID.
+// DeleteByID soft-deletes an item and removes its references in one transaction.
 func (r *ItemRepository) DeleteByID(ctx context.Context, itemID bson.ObjectID) error {
-	result, err := r.collection.UpdateOne(ctx, bson.M{
-		"_id": itemID,
-		"st":  bson.M{"$ne": domain.ItemStatusDeleted},
-	}, bson.M{
-		"$set": bson.M{
-			"st":  domain.ItemStatusDeleted,
-			"uat": time.Now().UTC(),
-		},
-	})
+	db := r.collection.Database()
+	session, err := db.Client().StartSession()
 	if err != nil {
 		return err
 	}
-	if result.MatchedCount == 0 {
-		return mongo.ErrNoDocuments
-	}
+	defer session.EndSession(ctx)
 
-	return nil
+	_, err = session.WithTransaction(ctx, func(tx context.Context) (any, error) {
+		now := time.Now().UTC()
+		var item itemDocument
+		err := r.collection.FindOneAndUpdate(tx, bson.M{
+			"_id": itemID,
+			"st":  bson.M{"$ne": domain.ItemStatusDeleted},
+		}, bson.M{
+			"$set": bson.M{"st": domain.ItemStatusDeleted, "uat": now},
+		}, options.FindOneAndUpdate().SetProjection(bson.M{"uid": 1})).Decode(&item)
+		if err != nil {
+			return nil, err
+		}
+
+		_, err = db.Collection(packCollectionName).UpdateMany(tx, bson.M{
+			"uid": item.UserID,
+			"st":  bson.M{"$ne": domain.PackStatusDeleted},
+			"itm": itemID,
+		}, bson.M{
+			"$pull": bson.M{"itm": itemID},
+			"$set":  bson.M{"uat": now},
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		reference := bson.M{"rt": domain.LineItemTypeItem, "rid": itemID}
+		return db.Collection(checklistCollectionName).UpdateMany(tx, bson.M{
+			"uid": item.UserID,
+			"st":  bson.M{"$ne": domain.ChecklistStatusDeleted},
+			"itm": bson.M{"$elemMatch": reference},
+		}, bson.M{
+			"$pull": bson.M{"itm": reference},
+			"$set":  bson.M{"uat": now},
+		})
+	})
+	return err
+}
+
+// Resolve live references in one query per result set. Older packs and checklists
+// may still contain IDs of deleted or missing items.
+func activeItemIDs(ctx context.Context, db *mongo.Database, ids []bson.ObjectID) (map[bson.ObjectID]bool, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	var active []bson.ObjectID
+	err := db.Collection(itemCollectionName).Distinct(ctx, "_id", bson.M{
+		"_id": bson.M{"$in": ids},
+		"st":  domain.ItemStatusCreated,
+	}).Decode(&active)
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[bson.ObjectID]bool, len(active))
+	for _, id := range active {
+		result[id] = true
+	}
+	return result, nil
 }
 
 func itemKeywordSearchFilter(keyword string) bson.M {

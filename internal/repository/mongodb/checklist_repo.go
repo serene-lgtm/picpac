@@ -3,6 +3,7 @@ package mongodb
 import (
 	"context"
 	"regexp"
+	"slices"
 	"time"
 
 	"pack_mate/internal/domain"
@@ -104,15 +105,17 @@ func (r *ChecklistRepository) SearchByKeywordAndUserID(ctx context.Context, user
 
 // GetByID returns the non-deleted checklist with the given ID.
 func (r *ChecklistRepository) GetByID(ctx context.Context, checklistID bson.ObjectID) (*domain.Checklist, error) {
-	var doc checklistDocument
-	if err := r.collection.FindOne(ctx, bson.M{
+	docs, err := r.find(ctx, bson.M{
 		"_id": checklistID,
 		"st":  bson.M{"$ne": domain.ChecklistStatusDeleted},
-	}).Decode(&doc); err != nil {
+	})
+	if err != nil {
 		return nil, err
 	}
-
-	checklist := newDomainChecklist(doc)
+	if len(docs) == 0 {
+		return nil, mongo.ErrNoDocuments
+	}
+	checklist := newDomainChecklist(docs[0])
 	return &checklist, nil
 }
 
@@ -207,6 +210,23 @@ func (r *ChecklistRepository) find(ctx context.Context, filter bson.M) ([]checkl
 		return []checklistDocument{}, nil
 	}
 
+	var ids []bson.ObjectID
+	for _, doc := range docs {
+		for _, line := range doc.Items {
+			if line.ReferenceType == domain.LineItemTypeItem {
+				ids = append(ids, line.ReferenceID)
+			}
+		}
+	}
+	active, err := activeItemIDs(ctx, r.collection.Database(), ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range docs {
+		docs[i].Items = slices.DeleteFunc(docs[i].Items, func(line checklistItemDocument) bool {
+			return line.ReferenceType == domain.LineItemTypeItem && !active[line.ReferenceID]
+		})
+	}
 	return docs, nil
 }
 
