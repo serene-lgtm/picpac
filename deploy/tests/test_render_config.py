@@ -1,4 +1,4 @@
-"""Check the actual production template and its individual Actions inputs."""
+"""Check the actual production template and isolation of production credentials."""
 
 import importlib.util
 from contextlib import redirect_stdout
@@ -68,11 +68,13 @@ class RenderConfigTests(unittest.TestCase):
 
         check(template, config)
         self.assertEqual(found, RENDERER.SECRET_NAMES | RENDERER.VARIABLE_NAMES)
-        workflow = (ROOT / ".github/workflows/deploy-k3s.yml").read_text(encoding="utf-8")
-        for name in RENDERER.SECRET_NAMES:
-            self.assertIn(name + ": ${{ secrets." + name + " }}", workflow)
-        for name in RENDERER.VARIABLE_NAMES:
-            self.assertIn(name + ": ${{ vars." + name + " }}", workflow)
+
+    def test_image_publisher_has_no_runtime_credentials(self):
+        workflow = (ROOT / ".github/workflows/container-image.yml").read_text(encoding="utf-8")
+        for name in RENDERER.SECRET_NAMES | {"SSH_PRIVATE_KEY"}:
+            self.assertNotIn(name, workflow)
+        self.assertNotIn("secrets: inherit", workflow)
+        self.assertFalse((ROOT / ".github/workflows/deploy-k3s.yml").exists())
 
     def test_unknown_placeholder_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:

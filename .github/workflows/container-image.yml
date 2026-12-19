@@ -1,18 +1,9 @@
 name: Container image
 
 on:
-  pull_request:
-    types: [closed]
+  push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      platform:
-        description: Match the k3s node architecture
-        type: choice
-        options:
-          - linux/amd64
-          - linux/arm64
-        default: linux/amd64
 
 permissions:
   contents: read
@@ -23,16 +14,15 @@ env:
 
 jobs:
   image:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
-    # Configure required reviewers on this environment in repository settings.
-    # Keep each merge's approval independent; do not group waiting runs together.
+    if: github.repository == 'serene-lgtm/picpac' && github.ref == 'refs/heads/main'
+    concurrency:
+      group: picpac-production
+      cancel-in-progress: false
+    # Configure main-only deployments and required reviewers in GitHub.
     environment: release-approval
     runs-on: ubuntu-latest
     # Allow slow TCR uploads up to GitHub's hosted-job limit.
     timeout-minutes: 360
-    outputs:
-      image: ${{ steps.settings.outputs.image }}
-      platform: ${{ steps.settings.outputs.platform }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -52,24 +42,17 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      - name: Test deployment tooling
+        run: python3 -m unittest discover -s deploy/tests
+
       - name: Select image
         id: settings
         env:
-          REQUEST_PLATFORM: ${{ inputs.platform || vars.TKE_PLATFORM || 'linux/amd64' }}
+          REQUEST_PLATFORM: linux/amd64
           TCR_IMAGE: ${{ vars.TCR_IMAGE }}
-          TCR_USERNAME: ${{ secrets.TCR_USERNAME }}
-          TCR_PASSWORD: ${{ secrets.TCR_PASSWORD }}
         shell: bash
         run: |
           set -euo pipefail
-          case "$REQUEST_PLATFORM" in
-            linux/amd64|linux/arm64) ;;
-            *) echo "::error::TKE_PLATFORM must be linux/amd64 or linux/arm64"; exit 1 ;;
-          esac
-
-          for value in TCR_IMAGE TCR_USERNAME TCR_PASSWORD; do
-            [[ -n "${!value}" ]] || { echo "::error::Missing repository configuration: $value"; exit 1; }
-          done
           if [[ ! "$TCR_IMAGE" =~ ^[a-z0-9.-]+/[a-z0-9._-]+/[a-z0-9._-]+$ ]]; then
             echo "::error::TCR_IMAGE must be registry/namespace/repository, without a tag or scheme"
             exit 1
@@ -127,7 +110,20 @@ jobs:
       - name: Push image
         env:
           IMAGE: ${{ steps.settings.outputs.image }}
-        run: docker push "$IMAGE"
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker push "$IMAGE"
+          # An older run may have waited for approval while main advanced.
+          head_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          if [[ "$head_sha" != "$GITHUB_SHA" ]]; then
+            echo "::error::Skipping production tag because main has advanced"
+            exit 1
+          fi
+          production="${IMAGE%:*}:production"
+          docker tag "$IMAGE" "$production"
+          docker push "$production"
 
       - name: Write result
         env:
@@ -139,13 +135,5 @@ jobs:
           {
             printf 'Image: `%s`\n\nPlatform: `%s`\n\n' "$IMAGE" "$PLATFORM"
             printf 'Uncompressed image size: `%s bytes`\n\n' "$IMAGE_SIZE"
-            echo 'Published to TCR. The k3s deployment job follows automatically in this run.'
+            echo 'Published production to TCR. The server checks for updates independently.'
           } >> "$GITHUB_STEP_SUMMARY"
-
-  deploy:
-    needs: image
-    uses: ./.github/workflows/deploy-k3s.yml
-    with:
-      image: ${{ needs.image.outputs.image }}
-      platform: ${{ needs.image.outputs.platform }}
-    secrets: inherit
