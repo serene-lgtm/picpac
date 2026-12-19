@@ -21,6 +21,8 @@ type itemDocument struct {
 	CategoryID               bson.ObjectID       `json:"category_id" bson:"cid"`
 	Name                     string              `json:"name" bson:"nm"`
 	Description              string              `json:"description" bson:"desc"`
+	IconObjectKey            string              `json:"icon_object_key,omitempty" bson:"iok,omitempty"`
+	PresetKey                string              `json:"preset_key,omitempty" bson:"pk,omitempty"`
 	Photos                   []itemPhotoDocument `json:"photos" bson:"ph"`
 	SourceImageObjectKey     string              `json:"source_image_object_key" bson:"siok,omitempty"`
 	ImageThumbnailObjectKey  string              `json:"image_thumbnail_object_key" bson:"itok,omitempty"`
@@ -231,29 +233,33 @@ func (r *ItemRepository) find(ctx context.Context, filter bson.M) ([]itemDocumen
 
 func newItemDocument(item *domain.Item) itemDocument {
 	return itemDocument{
-		ID:          item.ID,
-		UserID:      item.UserID,
-		CategoryID:  item.CategoryID,
-		Name:        item.Name,
-		Description: item.Description,
-		Photos:      newItemPhotoDocuments(item.Photos),
-		Status:      item.Status,
-		CreatedAt:   item.CreatedAt,
-		UpdatedAt:   item.UpdatedAt,
+		ID:            item.ID,
+		UserID:        item.UserID,
+		CategoryID:    item.CategoryID,
+		Name:          item.Name,
+		IconObjectKey: item.IconObjectKey,
+		PresetKey:     item.PresetKey,
+		Description:   item.Description,
+		Photos:        newItemPhotoDocuments(item.Photos),
+		Status:        item.Status,
+		CreatedAt:     item.CreatedAt,
+		UpdatedAt:     item.UpdatedAt,
 	}
 }
 
 func newDomainItem(doc itemDocument) domain.Item {
 	return domain.Item{
-		ID:          doc.ID,
-		UserID:      doc.UserID,
-		CategoryID:  doc.CategoryID,
-		Name:        doc.Name,
-		Description: doc.Description,
-		Photos:      newDomainItemPhotos(doc),
-		Status:      doc.Status,
-		CreatedAt:   doc.CreatedAt,
-		UpdatedAt:   doc.UpdatedAt,
+		ID:            doc.ID,
+		UserID:        doc.UserID,
+		CategoryID:    doc.CategoryID,
+		Name:          doc.Name,
+		IconObjectKey: doc.IconObjectKey,
+		PresetKey:     doc.PresetKey,
+		Description:   doc.Description,
+		Photos:        newDomainItemPhotos(doc),
+		Status:        doc.Status,
+		CreatedAt:     doc.CreatedAt,
+		UpdatedAt:     doc.UpdatedAt,
 	}
 }
 

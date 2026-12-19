@@ -328,8 +328,14 @@ func (h *ItemHandler) buildItemResponse(ctx context.Context, item *domain.Item) 
 		Photos:      photos,
 		Status:      string(item.Status),
 	}
+	itemResponse.IconURL, err = h.signObjectURL(ctx, item.IconObjectKey, "item icon")
+	if err != nil {
+		return response.ItemResponse{}, err
+	}
 	if len(photos) > 0 {
 		itemResponse.CoverImageURL = photos[0].ImageURL
+	} else if itemResponse.IconURL != "" {
+		itemResponse.CoverImageURL = itemResponse.IconURL
 	} else {
 		coverImageURL, err := h.signObjectURL(ctx, defaultItemCoverObjectKey, "default cover image")
 		if err != nil {

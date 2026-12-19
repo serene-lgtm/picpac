@@ -1,0 +1,124 @@
+{
+  "items": [
+    {
+      "key": "phone",
+      "name": "手机",
+      "category_key": "electronics",
+      "icon_object_key": "item_icons/electronics/phone.webp"
+    },
+    {
+      "key": "power_bank",
+      "name": "充电宝",
+      "category_key": "electronics",
+      "icon_object_key": "item_icons/electronics/power_bank.webp"
+    },
+    {
+      "key": "charging_cable",
+      "name": "数据线",
+      "category_key": "electronics",
+      "icon_object_key": "item_icons/electronics/charging_cable.webp"
+    },
+    {
+      "key": "headphones",
+      "name": "耳机",
+      "category_key": "electronics",
+      "icon_object_key": "item_icons/electronics/headphones.webp"
+    },
+    {
+      "key": "camera",
+      "name": "相机",
+      "category_key": "electronics",
+      "icon_object_key": "item_icons/electronics/camera.webp"
+    },
+    {
+      "key": "charger",
+      "name": "充电器",
+      "category_key": "electronics",
+      "icon_object_key": "item_icons/electronics/charger.webp"
+    },
+    {
+      "key": "ipad",
+      "name": "iPad",
+      "category_key": "electronics",
+      "icon_object_key": "item_icons/electronics/ipad.webp"
+    },
+    {
+      "key": "laptop",
+      "name": "电脑",
+      "category_key": "electronics",
+      "icon_object_key": "item_icons/electronics/laptop.webp"
+    },
+    {
+      "key": "id_card",
+      "name": "身份证",
+      "category_key": "document",
+      "icon_object_key": "item_icons/document/id_card.webp"
+    },
+    {
+      "key": "thermos",
+      "name": "保温杯",
+      "category_key": "daily_use",
+      "icon_object_key": "item_icons/daily_use/thermos.webp"
+    },
+    {
+      "key": "tissues",
+      "name": "纸巾",
+      "category_key": "daily_use",
+      "icon_object_key": "item_icons/daily_use/tissues.webp"
+    },
+    {
+      "key": "sanitary_pads",
+      "name": "卫生巾",
+      "category_key": "daily_use",
+      "icon_object_key": "item_icons/daily_use/sanitary_pads.webp"
+    },
+    {
+      "key": "cold_medicine",
+      "name": "感冒药",
+      "category_key": "medicine",
+      "icon_object_key": "item_icons/medicine/cold_medicine.webp"
+    },
+    {
+      "key": "painkillers",
+      "name": "止痛药",
+      "category_key": "medicine",
+      "icon_object_key": "item_icons/medicine/painkillers.webp"
+    },
+    {
+      "key": "anti_inflammatory",
+      "name": "消炎药",
+      "category_key": "medicine",
+      "icon_object_key": "item_icons/medicine/anti_inflammatory.webp"
+    },
+    {
+      "key": "toothbrush",
+      "name": "牙刷",
+      "category_key": "toiletries",
+      "icon_object_key": "item_icons/toiletries/toothbrush.webp"
+    },
+    {
+      "key": "toothpaste",
+      "name": "牙膏",
+      "category_key": "toiletries",
+      "icon_object_key": "item_icons/toiletries/toothpaste.webp"
+    },
+    {
+      "key": "toner",
+      "name": "爽肤水",
+      "category_key": "cosmetics",
+      "icon_object_key": "item_icons/cosmetics/toner.webp"
+    },
+    {
+      "key": "face_cream",
+      "name": "面霜",
+      "category_key": "cosmetics",
+      "icon_object_key": "item_icons/cosmetics/face_cream.webp"
+    },
+    {
+      "key": "lip_balm",
+      "name": "唇膏",
+      "category_key": "cosmetics",
+      "icon_object_key": "item_icons/cosmetics/lip_balm.webp"
+    }
+  ]
+}

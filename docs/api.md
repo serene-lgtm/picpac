@@ -16,7 +16,7 @@ picpac 是一个个人物品管理手机 app 的后端服务。
 - API 风格：RESTful
 
 图片 URL 约定：
-- 接口响应中的 `avatar_url`、`cover_image_url`、`photos[].source_image_url`、`photos[].image_url` 是临时 signed URL，会过期。
+- 接口响应中的 `avatar_url`、`icon_url`、`cover_image_url`、`photos[].source_image_url`、`photos[].image_url` 是临时 signed URL，会过期。
 - 用户上传头像的 `avatar_url` 指向后端生成的 display 图，`avatar_source_url` 指向上传原图；默认头像不区分 source/display，两个字段返回同一个默认头像 URL。
 - `photos[].image_url` 指向后端生成的 display 图；`photos[].source_image_url` 指向上传原图。
 - 当前上传图片支持 JPEG、PNG、GIF；display 图统一生成为 JPEG。
@@ -28,6 +28,7 @@ OSS object key 约定：
 - 默认头像：`users/default/avatar.png`
 - 用户头像：`users/user_{user_id}/profile/avatar/source.<ext>`
 - 用户头像展示图：`users/user_{user_id}/profile/avatar/display.jpg`
+- 共享物品图标使用 `item_icons/{category_key}/{item_key}.webp`
 - 默认 Item cover：`items/default/cover.jpg`
 - Item 照片：`items/user_{user_id}/item_{item_id}/photos/photo_{photo_id}/source.<ext>`
 - Item 照片展示图：`items/user_{user_id}/item_{item_id}/photos/photo_{photo_id}/display.jpg`
@@ -36,7 +37,7 @@ OSS object key 约定：
 - User default avatar 需要预先上传到 OSS：`users/default/avatar.png`
 - Item default cover 需要预先上传到 OSS：`items/default/cover.jpg`
 - 默认头像不区分 source/display；当用户未上传头像时，`avatar_url` 和 `avatar_source_url` 都会返回该默认头像的 signed URL。
-- 默认 item cover 不写入 item 的 `photos`；当 item 没有照片时，`cover_image_url` 会返回该默认 cover 的 signed URL，`photos` 仍返回空数组。
+- 个人物品响应的 `icon_url` 为共享图标的签名 URL，无图标时为空字符串。`cover_image_url` 依次使用首张照片、物品图标、默认礼物盒。图标和默认封面都不写入 `photos`，添加或删除照片保留图标。
 
 ## Formal APIs
 
@@ -677,6 +678,45 @@ curl -X PATCH 'http://localhost:9090/api/v1/me/profile' \
 失败响应：
 - `500`: 查询 category 列表失败
 
+### 常用物品
+
+物品栏完整列表成功返回空数组时，用户可以点击「快速添加常用物品」。搜索、分类筛选、加载中和请求失败时均隐藏入口。仅在用户点击时加载预置物品。初始全选，允许跨分类多选、清空、全选或关闭。关闭时不发送写请求。没有用户引导状态。
+
+#### 获取分组
+
+`GET /api/v1/preset-items`，需要 `Authorization: Bearer <access_token>`。按预置物品的排序值返回，分类顺序取各分类第一次出现的位置。无数据时返回 `{"groups":[]}`。不分页。
+
+```json
+{
+  "groups": [
+    {
+      "category_key": "electronics",
+      "category_name": "电子设备",
+      "items": [
+        {"key": "phone", "name": "手机", "icon_url": "https://example.com/item_icons/electronics/phone.webp?Signature=..."}
+      ]
+    }
+  ]
+}
+```
+
+- `401` 表示登录失效，`500` 表示读取或签名失败。
+- `key` 在全部分类中唯一。`icon_url` 仅供展示，加载失败时使用本地礼物盒。
+
+#### 导入常用物品
+
+`POST /api/v1/preset-items/import`，需要 `Authorization: Bearer <access_token>` 和 `Content-Type: application/json`。
+
+```json
+{"item_keys":["phone","charger"]}
+```
+
+成功时返回 `200` 和 `{"created_count":2}`。客户端关闭面板并刷新物品列表。后端从预置库复制名称、分类和共享图标引用，忽略客户端提供的用户 ID 和物品属性。导入在一个 MongoDB 事务中执行，数量受当前预置库限制。普通创建接口的 50 件限制只适用于 `POST /api/v1/item/batch`。
+
+- 同一用户重复提交同一预置 key 时跳过未删除的已有副本，保留个人修改。全部已存在时 `created_count` 为 0。删除个人物品后可以再次导入。手动创建的同名物品不参与去重。
+- `400` 表示请求格式错误、数组为空、key 重复或不存在，整批不写入。
+- `401` 表示登录失效。`500` 表示读取或导入失败，允许重试。
+
 ### Create Item
 
 `POST /api/v1/item`
@@ -927,7 +967,7 @@ curl -X PATCH 'http://localhost:9090/api/v1/me/profile' \
 - 如果上传 `photos` 或旧字段 `image`，会整体替换该 item 的照片列表
 - 如果不上传照片字段，则保留原照片列表
 - 当前最多支持 6 张照片，第一张照片会作为 item tile 的 cover
-- 如果 item 没有照片，`cover_image_url` 会返回默认 item cover 的 signed URL，`photos` 仍为空数组
+- 如果 item 没有照片，`cover_image_url` 优先返回 `icon_url`，没有图标时返回默认封面，`photos` 仍为空数组
 - 如果 item 已被逻辑删除，则不允许更新
 
 请求类型：

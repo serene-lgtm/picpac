@@ -67,6 +67,19 @@ func ensureIndexes(ctx context.Context, db *mongo.Database) error {
 		return err
 	}
 
+	if _, err := db.Collection(presetCollectionName).Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys: bson.D{{Key: "key", Value: 1}}, Options: options.Index().SetUnique(true),
+	}); err != nil {
+		return err
+	}
+	// Only live imports participate. Deleting an item frees its preset for re-import.
+	if _, err := db.Collection(itemCollectionName).Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "uid", Value: 1}, {Key: "pk", Value: 1}},
+		Options: options.Index().SetUnique(true).SetPartialFilterExpression(bson.M{"pk": bson.M{"$exists": true}, "st": domain.ItemStatusCreated}),
+	}); err != nil {
+		return err
+	}
+
 	if err := ensureAuthIdentityIndexes(ctx, db); err != nil {
 		return err
 	}

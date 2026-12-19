@@ -17,6 +17,7 @@ WORKDIR /app
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /out/picpac /app/picpac
 COPY category.json /app/category.json
+COPY preset_items.json /app/preset_items.json
 
 ENV PICPAC_CONFIG=/app/config/config.json \
     PICPAC_CATEGORY_CONFIG=/app/category.json

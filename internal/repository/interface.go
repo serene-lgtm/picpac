@@ -108,3 +108,10 @@ type UserPasswordCredentialRepository interface {
 	RecordSuccess(ctx context.Context, userID bson.ObjectID, usedAt time.Time) error
 	UpdatePassword(ctx context.Context, userID bson.ObjectID, passwordHash string, passwordAlgo string, updatedAt time.Time) error
 }
+
+// PresetRepository persists templates and atomically imports personal copies.
+type PresetRepository interface {
+	UpsertPresets(context.Context, []domain.PresetItem) error
+	ListPresets(context.Context) ([]domain.PresetItem, error)
+	ImportPresets(context.Context, []domain.Item) (int64, error)
+}
