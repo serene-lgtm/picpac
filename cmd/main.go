@@ -10,17 +10,27 @@ import (
 
 	"pack_mate/internal/config"
 	mongodb "pack_mate/internal/repository/mongodb"
+	"pack_mate/internal/service"
 
 	"github.com/aliyun/aliyun-oss-go-sdk/oss"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 func main() {
+	seedOnly := len(os.Args) == 3 && os.Args[1] == "seed" && os.Args[2] == "preset-items"
+	if len(os.Args) > 1 && !seedOnly {
+		fmt.Fprintln(os.Stderr, "usage: picpac [seed preset-items]")
+		os.Exit(2)
+	}
 	appCfg, err := loadConfig()
 	if err != nil {
 		panic(err)
 	}
-
-	bucket, err := newOSSBucket(appCfg)
+	categorySeeds, err := loadCategorySeeds()
+	if err != nil {
+		panic(err)
+	}
+	presets, err := loadPresetSeeds()
 	if err != nil {
 		panic(err)
 	}
@@ -32,11 +42,16 @@ func main() {
 	defer func() {
 		_ = mongoConn.Close(context.Background())
 	}()
-	categorySeeds, err := loadCategorySeeds()
-	if err != nil {
+	if err := seedCatalog(context.Background(), mongoConn.Database, categorySeeds.Categories, presets); err != nil {
 		panic(err)
 	}
-	if err := mongodb.SeedCategories(context.Background(), mongoConn.Database, categorySeeds.Categories); err != nil {
+	fmt.Printf("Seeded %d preset items\n", len(presets))
+	if seedOnly {
+		return
+	}
+
+	bucket, err := newOSSBucket(appCfg)
+	if err != nil {
 		panic(err)
 	}
 
@@ -55,78 +70,62 @@ func main() {
 	}
 }
 
+func seedCatalog(ctx context.Context, db *mongo.Database, categories []config.CategorySeedConfig, presets []config.PresetSeed) error {
+	if err := mongodb.SeedCategories(ctx, db, categories); err != nil {
+		return fmt.Errorf("seed categories: %w", err)
+	}
+	svc := service.NewPresetService(
+		mongodb.NewPresetRepository(db),
+		service.NewCategoryService(mongodb.NewCategoryRepository(db)),
+	)
+	if err := svc.Seed(ctx, presets); err != nil {
+		return fmt.Errorf("seed preset items: %w", err)
+	}
+	return nil
+}
+
 func loadConfig() (*config.Configuration, error) {
-	candidates := []string{}
-	if path := strings.TrimSpace(os.Getenv("PICPAC_CONFIG")); path != "" {
-		candidates = append(candidates, path)
-	}
-	candidates = append(candidates, "config.json", filepath.Join("..", "config.json"))
-
-	if executablePath, err := os.Executable(); err == nil {
-		executableDir := filepath.Dir(executablePath)
-		candidates = append(candidates,
-			filepath.Join(executableDir, "config.json"),
-			filepath.Join(executableDir, "..", "config.json"),
-		)
-	}
-
-	var lastErr error
-	seen := make(map[string]struct{}, len(candidates))
-	for _, candidate := range candidates {
-		cleanPath := filepath.Clean(candidate)
-		if _, ok := seen[cleanPath]; ok {
-			continue
-		}
-		seen[cleanPath] = struct{}{}
-
-		cfg, err := config.Load(cleanPath)
-		if err == nil {
-			return cfg, nil
-		}
-		if !errors.Is(err, os.ErrNotExist) {
-			return nil, err
-		}
-		lastErr = err
-	}
-
-	return nil, fmt.Errorf("load config.json: %w", lastErr)
+	return loadFromPaths(config.Load, configPaths("config.json", os.Getenv("PICPAC_CONFIG")))
 }
 
 func loadCategorySeeds() (*config.CategorySeedFile, error) {
-	candidates := []string{}
-	if path := strings.TrimSpace(os.Getenv("PICPAC_CATEGORY_CONFIG")); path != "" {
-		candidates = append(candidates, path)
-	}
-	candidates = append(candidates, "category.json", filepath.Join("..", "category.json"))
+	return loadFromPaths(config.LoadCategorySeeds, configPaths("category.json", os.Getenv("PICPAC_CATEGORY_CONFIG")))
+}
 
-	if executablePath, err := os.Executable(); err == nil {
-		executableDir := filepath.Dir(executablePath)
-		candidates = append(candidates,
-			filepath.Join(executableDir, "category.json"),
-			filepath.Join(executableDir, "..", "category.json"),
-		)
+func loadPresetSeeds() ([]config.PresetSeed, error) {
+	if path := strings.TrimSpace(os.Getenv("PICPAC_PRESET_CONFIG")); path != "" {
+		return loadFromPaths(config.LoadPresetSeeds, []string{path})
 	}
+	return loadFromPaths(config.LoadPresetSeeds, configPaths("preset_items.json", ""))
+}
 
+func configPaths(name, override string) []string {
+	var paths []string
+	if path := strings.TrimSpace(override); path != "" {
+		paths = append(paths, path)
+	}
+	paths = append(paths, name, filepath.Join("..", name))
+	if exe, err := os.Executable(); err == nil {
+		dir := filepath.Dir(exe)
+		paths = append(paths, filepath.Join(dir, name), filepath.Join(dir, "..", name))
+	}
+	return paths
+}
+
+func loadFromPaths[T any](load func(string) (T, error), paths []string) (T, error) {
+	var zero T
 	var lastErr error
-	seen := make(map[string]struct{}, len(candidates))
-	for _, candidate := range candidates {
-		cleanPath := filepath.Clean(candidate)
-		if _, ok := seen[cleanPath]; ok {
-			continue
-		}
-		seen[cleanPath] = struct{}{}
-
-		seeds, err := config.LoadCategorySeeds(cleanPath)
+	for _, path := range paths {
+		value, err := load(filepath.Clean(path))
 		if err == nil {
-			return seeds, nil
+			return value, nil
 		}
+		lastErr = fmt.Errorf("load %s: %w", path, err)
 		if !errors.Is(err, os.ErrNotExist) {
-			return nil, err
+			break
 		}
-		lastErr = err
 	}
-
-	return nil, fmt.Errorf("load category.json: %w", lastErr)
+	return zero, lastErr
 }
 
 func newOSSBucket(cfg *config.Configuration) (*oss.Bucket, error) {

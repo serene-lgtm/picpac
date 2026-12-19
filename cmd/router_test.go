@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"pack_mate/internal/domain"
@@ -223,7 +224,7 @@ func TestRegisterAPIRoutesExposesEndpoints(t *testing.T) {
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	registerAPIRoutes(router, &fakeItemService{}, &fakePackService{}, &fakeChecklistService{}, &fakeCategoryService{}, &fakeLaunchScreenService{}, &fakeHealthService{}, &fakeAISuggestionService{}, &fakeAuthService{}, &fakeTokenService{}, &fakeObjectURLSigner{})
+	registerAPIRoutes(router, nil, &fakeItemService{}, &fakePackService{}, &fakeChecklistService{}, &fakeCategoryService{}, &fakeLaunchScreenService{}, &fakeHealthService{}, &fakeAISuggestionService{}, &fakeAuthService{}, &fakeTokenService{}, &fakeObjectURLSigner{})
 
 	tests := []struct {
 		method string
@@ -231,6 +232,8 @@ func TestRegisterAPIRoutesExposesEndpoints(t *testing.T) {
 	}{
 		{method: http.MethodPost, path: "/api/v1/ai/item-drafts"},
 		{method: http.MethodPost, path: "/api/v1/ai/pack/item-recommendations"},
+		{method: http.MethodGet, path: "/api/v1/preset-items"},
+		{method: http.MethodPost, path: "/api/v1/preset-items/import"},
 		{method: http.MethodPost, path: "/api/v1/item"},
 		{method: http.MethodPost, path: "/api/v1/item/batch"},
 		{method: http.MethodGet, path: "/api/v1/item"},
@@ -276,6 +279,9 @@ func TestRegisterAPIRoutesExposesEndpoints(t *testing.T) {
 		req := httptest.NewRequest(test.method, test.path, bytes.NewBuffer(nil))
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, req)
+		if strings.HasPrefix(test.path, "/api/v1/preset-items") && recorder.Code != http.StatusUnauthorized {
+			t.Fatalf("missing auth guard on %s: %d", test.path, recorder.Code)
+		}
 		if recorder.Code == http.StatusNotFound {
 			t.Fatalf("expected route %s %s to be registered", test.method, test.path)
 		}
@@ -287,7 +293,7 @@ func TestRegisterAPIRoutesDoesNotExposeLegacyPackUpdate(t *testing.T) {
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	registerAPIRoutes(router, &fakeItemService{}, &fakePackService{}, &fakeChecklistService{}, &fakeCategoryService{}, &fakeLaunchScreenService{}, &fakeHealthService{}, &fakeAISuggestionService{}, &fakeAuthService{}, &fakeTokenService{}, &fakeObjectURLSigner{})
+	registerAPIRoutes(router, nil, &fakeItemService{}, &fakePackService{}, &fakeChecklistService{}, &fakeCategoryService{}, &fakeLaunchScreenService{}, &fakeHealthService{}, &fakeAISuggestionService{}, &fakeAuthService{}, &fakeTokenService{}, &fakeObjectURLSigner{})
 
 	req := httptest.NewRequest(http.MethodPut, "/api/v1/pack/"+bson.NewObjectID().Hex(), bytes.NewBuffer(nil))
 	recorder := httptest.NewRecorder()

@@ -9,6 +9,7 @@ type ItemResponse struct {
 	CategoryName  string              `json:"category_name"`
 	Name          string              `json:"name"`
 	Description   string              `json:"description"`
+	IconURL       string              `json:"icon_url"`
 	CoverImageURL string              `json:"cover_image_url"`
 	Photos        []ItemPhotoResponse `json:"photos"`
 	Status        string              `json:"status"`
