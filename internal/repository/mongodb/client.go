@@ -80,6 +80,17 @@ func ensureIndexes(ctx context.Context, db *mongo.Database) error {
 		return err
 	}
 
+	for collection, field := range map[string]string{
+		packCollectionName:      "itm",
+		checklistCollectionName: "itm.rid",
+	} {
+		if _, err := db.Collection(collection).Indexes().CreateOne(ctx, mongo.IndexModel{
+			Keys: bson.D{{Key: "uid", Value: 1}, {Key: field, Value: 1}},
+		}); err != nil {
+			return err
+		}
+	}
+
 	if err := ensureAuthIdentityIndexes(ctx, db); err != nil {
 		return err
 	}

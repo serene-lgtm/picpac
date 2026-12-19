@@ -3,6 +3,7 @@ package mongodb
 import (
 	"context"
 	"regexp"
+	"slices"
 	"time"
 
 	"pack_mate/internal/domain"
@@ -91,15 +92,17 @@ func (r *PackRepository) SearchByKeywordAndUserID(ctx context.Context, userID bs
 
 // GetByID returns the non-deleted pack with the given ID.
 func (r *PackRepository) GetByID(ctx context.Context, packID bson.ObjectID) (*domain.Pack, error) {
-	var doc packDocument
-	if err := r.collection.FindOne(ctx, bson.M{
+	docs, err := r.find(ctx, bson.M{
 		"_id": packID,
 		"st":  bson.M{"$ne": domain.PackStatusDeleted},
-	}).Decode(&doc); err != nil {
+	})
+	if err != nil {
 		return nil, err
 	}
-
-	pack := newDomainPack(doc)
+	if len(docs) == 0 {
+		return nil, mongo.ErrNoDocuments
+	}
+	pack := newDomainPack(docs[0])
 	return &pack, nil
 }
 
@@ -172,6 +175,17 @@ func (r *PackRepository) find(ctx context.Context, filter bson.M) ([]packDocumen
 		return []packDocument{}, nil
 	}
 
+	var ids []bson.ObjectID
+	for _, doc := range docs {
+		ids = append(ids, doc.Items...)
+	}
+	active, err := activeItemIDs(ctx, r.collection.Database(), ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range docs {
+		docs[i].Items = slices.DeleteFunc(docs[i].Items, func(id bson.ObjectID) bool { return !active[id] })
+	}
 	return docs, nil
 }
 

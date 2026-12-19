@@ -798,3 +798,25 @@ func TestDeleteItemRejectsForeignOwner(t *testing.T) {
 		t.Fatalf("expected item not found, got %v", err)
 	}
 }
+
+// TestDeleteItemRejectsInvalidOrDeletedItem checks that rejected requests never reach the cascade.
+func TestDeleteItemRejectsInvalidOrDeletedItem(t *testing.T) {
+	t.Parallel()
+	itemID, uid := bson.NewObjectID(), bson.NewObjectID()
+	for _, tc := range []struct {
+		name, id, user, want string
+	}{
+		{"invalid item", "bad-id", uid.Hex(), "invalid input"},
+		{"invalid owner", itemID.Hex(), "bad-id", "invalid input"},
+		{"already deleted", itemID.Hex(), uid.Hex(), "item not found"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &fakeItemRepository{got: &domain.Item{ID: itemID, UserID: uid, Status: domain.ItemStatusDeleted}}
+			svc := NewItemService(repo, &fakeUploadService{}, nil)
+			err := svc.DeleteItem(context.Background(), tc.id, tc.user)
+			if err == nil || err.Error() != tc.want || !repo.deleted.IsZero() {
+				t.Fatalf("got error %v and deleted ID %v", err, repo.deleted)
+			}
+		})
+	}
+}
