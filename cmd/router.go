@@ -48,7 +48,7 @@ func newRouter(cfg *config.Configuration, bucket *oss.Bucket, db *mongo.Database
 	chatClient := llm.NewDeepSeekChatClient(cfg.Deepseek)
 	recommendationAgent := agent.NewRecommendationPlannerAgent(chatClient)
 	itemDraftExtractionAgent := agent.NewChatItemDraftExtractionAgent(chatClient)
-	aiSuggestionService := service.NewAISuggestionService(itemService, categoryService, recommendationAgent, itemDraftExtractionAgent)
+	aiSuggestionService := service.NewAISuggestionService(itemService, categoryService, recommendationAgent, itemDraftExtractionAgent, mongodb.NewItemDraftQuotaRepository(db))
 
 	presets := service.NewPresetService(mongodb.NewPresetRepository(db), categoryService)
 	registerAPIRoutes(router, presets, itemService, packService, checklistService, categoryService, launchScreenService, healthService, aiSuggestionService, authService, tokenService, uploadService, cfg.Auth.ProfileUpload)

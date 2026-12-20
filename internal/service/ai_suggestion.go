@@ -2,12 +2,15 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"pack_mate/internal/domain"
 	"pack_mate/internal/dto/request"
+	"pack_mate/internal/repository"
 	"pack_mate/internal/service/agent"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -19,6 +22,16 @@ const maxRecommendPackNameRunes = 64
 const maxRecommendPackDescriptionRunes = 200
 const maxItemDraftTextRunes = 500
 const maxItemDraftCount = 50
+const dailyItemDraftLimit = 3
+
+// ErrItemDraftDailyLimit indicates that the account used all of today's AI parsing calls.
+var ErrItemDraftDailyLimit = errors.New("item draft daily limit reached")
+
+var beijingTime = time.FixedZone("UTC+8", 8*60*60)
+
+func itemDraftDay(now time.Time) string {
+	return now.In(beijingTime).Format(time.DateOnly)
+}
 
 // AISuggestionService defines AI suggestion behavior.
 type AISuggestionService interface {
@@ -45,15 +58,17 @@ type aiSuggestionService struct {
 	categories  CategoryService
 	recommender agent.RecommendationPlanner
 	extractor   agent.ItemDraftExtractionAgent
+	quota       repository.ItemDraftQuotaRepository
 }
 
 // NewAISuggestionService creates an AI suggestion service.
-func NewAISuggestionService(items ItemService, categories CategoryService, recommender agent.RecommendationPlanner, extractor agent.ItemDraftExtractionAgent) AISuggestionService {
+func NewAISuggestionService(items ItemService, categories CategoryService, recommender agent.RecommendationPlanner, extractor agent.ItemDraftExtractionAgent, quota repository.ItemDraftQuotaRepository) AISuggestionService {
 	return &aiSuggestionService{
 		items:       items,
 		categories:  categories,
 		recommender: recommender,
 		extractor:   extractor,
+		quota:       quota,
 	}
 }
 
@@ -122,7 +137,8 @@ func (s *aiSuggestionService) GenerateItemDrafts(ctx context.Context, input requ
 	if s.extractor == nil {
 		return nil, fmt.Errorf("item draft extractor is not configured")
 	}
-	if strings.TrimSpace(input.UserID) == "" {
+	userID, err := bson.ObjectIDFromHex(strings.TrimSpace(input.UserID))
+	if err != nil {
 		return nil, fmt.Errorf("invalid input")
 	}
 	text := strings.TrimSpace(input.Text)
@@ -142,6 +158,15 @@ func (s *aiSuggestionService) GenerateItemDrafts(ctx context.Context, input requ
 		return nil, fmt.Errorf("default category not found")
 	}
 	agentCategories := buildItemDraftCategories(categories)
+
+	// Reserve before the external call. Failed or empty AI responses still count.
+	allowed, err := s.quota.TryConsume(ctx, userID, itemDraftDay(time.Now()), dailyItemDraftLimit)
+	if err != nil {
+		return nil, fmt.Errorf("reserve item draft quota: %w", err)
+	}
+	if !allowed {
+		return nil, ErrItemDraftDailyLimit
+	}
 
 	drafts, err := s.extractor.ExtractItemDrafts(ctx, agent.ItemDraftExtractionInput{
 		Text:       text,

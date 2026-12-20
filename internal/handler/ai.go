@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 
@@ -84,6 +85,9 @@ func respondAIError(c *gin.Context, err error) {
 	status := http.StatusInternalServerError
 	message := err.Error()
 	switch {
+	case errors.Is(err, service.ErrItemDraftDailyLimit):
+		status = http.StatusTooManyRequests
+		message = service.ErrItemDraftDailyLimit.Error()
 	case strings.Contains(message, "required"),
 		strings.Contains(message, "invalid input"),
 		strings.Contains(message, "too long"):

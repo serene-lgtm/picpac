@@ -172,3 +172,16 @@ func TestGenerateItemDraftsHandlerRequiresText(t *testing.T) {
 		t.Fatalf("unexpected body: %s", recorder.Body.String())
 	}
 }
+
+// TestGenerateItemDraftsDailyLimit verifies the authenticated endpoint returns a distinct quota error.
+func TestGenerateItemDraftsDailyLimit(t *testing.T) {
+	t.Parallel()
+	router, token, _ := newAuthenticatedAIRouter(t, &fakeAISuggestionHandlerService{err: service.ErrItemDraftDailyLimit})
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/ai/item-drafts", bytes.NewBufferString(`{"text":"手机"}`))
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusTooManyRequests || rec.Body.String() != `{"error":"item draft daily limit reached"}` {
+		t.Fatalf("unexpected response: %d %s", rec.Code, rec.Body.String())
+	}
+}
