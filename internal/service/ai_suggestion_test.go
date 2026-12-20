@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"pack_mate/internal/domain"
 	"pack_mate/internal/dto/request"
@@ -129,6 +130,7 @@ func TestAISuggestionRecommendsExistingItems(t *testing.T) {
 		&fakeAICategoryService{categories: []domain.Category{{ID: categoryID, Key: "electronics", Name: "电子设备"}}},
 		recommender,
 		&fakeItemDraftExtractionAgent{},
+		&fakeDraftQuota{},
 	)
 
 	recommendedItems, err := svc.RecommendPackItems(context.Background(), request.RecommendPackItemsInput{
@@ -168,6 +170,7 @@ func TestAISuggestionReturnsEmptyWhenUserHasNoItems(t *testing.T) {
 		&fakeAICategoryService{},
 		recommender,
 		&fakeItemDraftExtractionAgent{},
+		&fakeDraftQuota{},
 	)
 
 	recommendedItems, err := svc.RecommendPackItems(context.Background(), request.RecommendPackItemsInput{
@@ -188,7 +191,7 @@ func TestAISuggestionReturnsEmptyWhenUserHasNoItems(t *testing.T) {
 func TestAISuggestionRequiresPackName(t *testing.T) {
 	t.Parallel()
 
-	svc := NewAISuggestionService(&fakeAIItemService{}, &fakeAICategoryService{}, &fakeRecommendationAgent{}, &fakeItemDraftExtractionAgent{})
+	svc := NewAISuggestionService(&fakeAIItemService{}, &fakeAICategoryService{}, &fakeRecommendationAgent{}, &fakeItemDraftExtractionAgent{}, &fakeDraftQuota{})
 
 	_, err := svc.RecommendPackItems(context.Background(), request.RecommendPackItemsInput{
 		UserID: bson.NewObjectID().Hex(),
@@ -206,6 +209,7 @@ func TestAISuggestionWrapsItemListError(t *testing.T) {
 		&fakeAICategoryService{},
 		&fakeRecommendationAgent{},
 		&fakeItemDraftExtractionAgent{},
+		&fakeDraftQuota{},
 	)
 
 	_, err := svc.RecommendPackItems(context.Background(), request.RecommendPackItemsInput{
@@ -226,6 +230,7 @@ func TestAISuggestionWrapsPlannerError(t *testing.T) {
 		&fakeAICategoryService{categories: []domain.Category{{ID: categoryID, Key: "electronics", Name: "电子设备"}}},
 		&fakeRecommendationAgent{err: errors.New("llm down")},
 		&fakeItemDraftExtractionAgent{},
+		&fakeDraftQuota{},
 	)
 
 	_, err := svc.RecommendPackItems(context.Background(), request.RecommendPackItemsInput{
@@ -258,6 +263,7 @@ func TestAISuggestionGeneratesItemDrafts(t *testing.T) {
 		}},
 		&fakeRecommendationAgent{},
 		extractor,
+		&fakeDraftQuota{},
 	)
 
 	drafts, err := svc.GenerateItemDrafts(context.Background(), request.GenerateItemDraftsInput{
@@ -284,7 +290,7 @@ func TestAISuggestionGeneratesItemDrafts(t *testing.T) {
 func TestAISuggestionGenerateItemDraftsRequiresText(t *testing.T) {
 	t.Parallel()
 
-	svc := NewAISuggestionService(&fakeAIItemService{}, &fakeAICategoryService{}, &fakeRecommendationAgent{}, &fakeItemDraftExtractionAgent{})
+	svc := NewAISuggestionService(&fakeAIItemService{}, &fakeAICategoryService{}, &fakeRecommendationAgent{}, &fakeItemDraftExtractionAgent{}, &fakeDraftQuota{})
 
 	_, err := svc.GenerateItemDrafts(context.Background(), request.GenerateItemDraftsInput{
 		UserID: bson.NewObjectID().Hex(),
@@ -302,6 +308,7 @@ func TestAISuggestionGenerateItemDraftsWrapsExtractorError(t *testing.T) {
 		&fakeAICategoryService{categories: []domain.Category{{ID: bson.NewObjectID(), Key: "other", Name: "其他"}}},
 		&fakeRecommendationAgent{},
 		&fakeItemDraftExtractionAgent{err: errors.New("llm down")},
+		&fakeDraftQuota{},
 	)
 
 	_, err := svc.GenerateItemDrafts(context.Background(), request.GenerateItemDraftsInput{
@@ -310,5 +317,75 @@ func TestAISuggestionGenerateItemDraftsWrapsExtractorError(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "extract item drafts failed") {
 		t.Fatalf("expected extractor failure, got %v", err)
+	}
+}
+
+type fakeDraftQuota struct {
+	used   int
+	userID bson.ObjectID
+	day    string
+	err    error
+}
+
+func (q *fakeDraftQuota) TryConsume(_ context.Context, userID bson.ObjectID, day string, limit int) (bool, error) {
+	q.userID, q.day = userID, day
+	if q.used >= limit || q.err != nil {
+		return false, q.err
+	}
+	q.used++
+	return true, nil
+}
+
+// TestItemDraftDay verifies that the day changes at midnight in Beijing.
+func TestItemDraftDay(t *testing.T) {
+	midnight := time.Date(2026, 12, 31, 16, 0, 0, 0, time.UTC)
+	if itemDraftDay(midnight.Add(-time.Nanosecond)) != "2026-12-31" || itemDraftDay(midnight) != "2027-01-01" {
+		t.Fatal("wrong daily reset time")
+	}
+}
+
+// TestItemDraftDailyLimit verifies that only valid attempts reach the extractor, up to three per day.
+func TestItemDraftDailyLimit(t *testing.T) {
+	ctx := context.Background()
+	user := bson.NewObjectID()
+	quota := &fakeDraftQuota{}
+	extractor := &fakeItemDraftExtractionAgent{}
+	categories := &fakeAICategoryService{categories: []domain.Category{{Key: "other"}}}
+	svc := NewAISuggestionService(nil, categories, nil, extractor, quota)
+	parse := func(text string) error {
+		_, err := svc.GenerateItemDrafts(ctx, request.GenerateItemDraftsInput{UserID: user.Hex(), Text: text})
+		return err
+	}
+	for _, text := range []string{" ", strings.Repeat("字", 501)} {
+		if err := parse(text); err == nil || quota.used != 0 {
+			t.Fatalf("invalid text consumed quota: %v", err)
+		}
+	}
+	categories.err = errors.New("category query failed")
+	if err := parse("手机"); err == nil || quota.used != 0 {
+		t.Fatalf("category failure consumed quota: %v", err)
+	}
+	categories.err = nil
+	quota.err = errors.New("database unavailable")
+	if err := parse("手机"); !errors.Is(err, quota.err) || extractor.called {
+		t.Fatalf("quota store failure should stop extraction: %v", err)
+	}
+	quota.err = nil
+	extractor.err = errors.New("AI unavailable")
+	if err := parse("手机"); !errors.Is(err, extractor.err) || quota.used != 1 {
+		t.Fatalf("failed extraction must count once: %v", err)
+	}
+	extractor.err = nil
+	for range 2 {
+		if err := parse("手机"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	extractor.called = false
+	if err := parse("手机"); !errors.Is(err, ErrItemDraftDailyLimit) || extractor.called {
+		t.Fatalf("fourth call should be blocked before extraction: %v", err)
+	}
+	if quota.userID != user || quota.day == "" || quota.used != 3 {
+		t.Fatalf("unexpected reservation: %+v", quota)
 	}
 }

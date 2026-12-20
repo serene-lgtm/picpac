@@ -1122,6 +1122,9 @@ curl -X PATCH 'http://localhost:9090/api/v1/me/profile' \
 - AI 只返回 category key；后端根据真实 category 表映射出 `category_id/category_name`
 - 如果 AI 返回未知 category key，后端会 fallback 到 `key=other` 的 category
 - 当前最多返回 50 个 draft item；同一次结果内重复 name 会被去重
+- 每个登录账号每天最多解析 3 次，所有设备共享额度，北京时间 00:00 重置。
+- 输入校验和分类查询通过后，在调用 AI 前扣 1 次。AI 调用失败或返回空草稿也计次。编辑、保存草稿不计次。
+- 达到上限后不再调用 AI。前端保留已输入文本，提示「今日批量解析已达 3 次上限，请明日再试」。
 
 请求类型：
 - `application/json`
@@ -1177,7 +1180,8 @@ curl -X PATCH 'http://localhost:9090/api/v1/me/profile' \
 失败响应：
 - `400`: 缺少 `text`，或 `text` 超长
 - `401`: access token 缺失、非法或过期
-- `500`: 查询 category 列表失败，或 DeepSeek 草稿提取失败
+- `429`: 当日解析次数已达上限，返回 `{"error":"item draft daily limit reached"}`
+- `500`: 查询 category 列表、记录额度或 DeepSeek 草稿提取失败
 
 ### Create Pack
 

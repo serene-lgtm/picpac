@@ -9,6 +9,11 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
+// ItemDraftQuotaRepository reserves AI batch parsing calls by account and calendar day.
+type ItemDraftQuotaRepository interface {
+	TryConsume(ctx context.Context, userID bson.ObjectID, day string, limit int) (bool, error)
+}
+
 // HealthRepository defines dependency health checks.
 type HealthRepository interface {
 	Ping(ctx context.Context) error
