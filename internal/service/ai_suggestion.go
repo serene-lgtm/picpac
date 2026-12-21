@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -21,7 +23,8 @@ const defaultPackItemRecommendationLimit = 15
 const maxRecommendPackNameRunes = 64
 const maxRecommendPackDescriptionRunes = 200
 const maxItemDraftTextRunes = 500
-const maxItemDraftCount = 50
+const maxItemDraftCount = maxBatchCreateItemsCount
+const maxDraftsWithSuggestions = 12
 const dailyItemDraftLimit = 3
 
 // ErrItemDraftDailyLimit indicates that the account used all of today's AI parsing calls.
@@ -168,15 +171,18 @@ func (s *aiSuggestionService) GenerateItemDrafts(ctx context.Context, input requ
 		return nil, ErrItemDraftDailyLimit
 	}
 
+	suggestionLimit := itemDraftSuggestionLimit(text)
 	drafts, err := s.extractor.ExtractItemDrafts(ctx, agent.ItemDraftExtractionInput{
-		Text:       text,
-		Categories: agentCategories,
+		Text:               text,
+		Categories:         agentCategories,
+		MaxItems:           maxItemDraftCount,
+		MaxWithSuggestions: suggestionLimit,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("extract item drafts failed: %w", err)
 	}
 
-	return normalizeItemDrafts(drafts, categoryByKey, maxItemDraftCount), nil
+	return normalizeItemDrafts(drafts, categoryByKey, text, suggestionLimit), nil
 }
 
 func mapCategoryByID(categories []domain.Category) map[bson.ObjectID]domain.Category {
@@ -206,11 +212,58 @@ func buildItemDraftCategories(categories []domain.Category) []agent.ItemDraftCat
 	return agentCategories
 }
 
-func normalizeItemDrafts(drafts []agent.ItemDraft, categoryByKey map[string]domain.Category, limit int) []ItemDraft {
-	normalized := make([]ItemDraft, 0, len(drafts))
+// Match clear list-size requests only. Durations, party sizes and individual
+// item quantities (e.g. “带两件外套”) must not shrink the whole list.
+var draftCountRequest = regexp.MustCompile(
+	`(?:^|[，。！？,!?、]|帮我|给我|请)(?:最多|总共|一共|只要|只需|只)?(?:给我)?(?:推荐|列出|列|准备)?` +
+		`([0-9]{1,2}|十一|[一二两三四五六七八九十])[件种项个](?:最重要的|必备的?)?(?:东西|物品|装备|用品|[，。！？,!?、]|$)`,
+)
+
+func itemDraftSuggestionLimit(text string) int {
+	match := draftCountRequest.FindStringSubmatch(strings.Join(strings.Fields(text), ""))
+	if match == nil {
+		return maxDraftsWithSuggestions
+	}
+	n, err := strconv.Atoi(match[1])
+	if err != nil {
+		n = map[string]int{"一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10, "十一": 11}[match[1]]
+	}
+	return min(n, maxDraftsWithSuggestions)
+}
+
+// Medical supplies should not be inferred from a destination alone.
+var medicalRequest = regexp.MustCompile(`药|医|急救|救护|护理|消毒|绷带|创可贴|medicin|medication|firstaid`)
+var oxygenRequest = regexp.MustCompile(`氧气|供氧|吸氧|氧瓶|氧罐|oxygen`)
+
+func normalizeItemDrafts(drafts []agent.ItemDraft, categoryByKey map[string]domain.Category, text string, suggestionLimit int) []ItemDraft {
+	// A model may put inferred items in the wrong array. Only literal names
+	// get priority and the larger explicit-list budget.
+	source := normalizeItemDraftNameKey(text)
+	allowMedical, allowOxygen := medicalRequest.MatchString(source), oxygenRequest.MatchString(source)
+	explicit, suggested := make([]agent.ItemDraft, 0, len(drafts)), []agent.ItemDraft{}
+	for _, draft := range drafts {
+		name := normalizeItemDraftNameKey(draft.Name)
+		named := strings.Contains(source, name)
+		if named && !draft.Suggested {
+			explicit = append(explicit, draft)
+			continue
+		}
+		isMedical := strings.TrimSpace(draft.CategoryKey) == "medicine" || strings.HasSuffix(name, "药")
+		if !named && !allowMedical && isMedical {
+			continue
+		}
+		if !named && !allowOxygen && oxygenRequest.MatchString(name) {
+			continue
+		}
+		suggested = append(suggested, draft)
+	}
+	normalized := make([]ItemDraft, 0, min(len(drafts), maxItemDraftCount))
 	seen := make(map[string]struct{}, len(drafts))
 	defaultCategory := categoryByKey[defaultCategoryKey]
-	for _, draft := range drafts {
+	for i, draft := range append(explicit, suggested...) {
+		if len(normalized) >= maxItemDraftCount || (i >= len(explicit) && len(normalized) >= suggestionLimit) {
+			break
+		}
 		name := strings.TrimSpace(draft.Name)
 		if name == "" {
 			continue
@@ -231,9 +284,6 @@ func normalizeItemDrafts(drafts []agent.ItemDraft, categoryByKey map[string]doma
 			CategoryKey:  category.Key,
 			CategoryName: category.Name,
 		})
-		if len(normalized) == limit {
-			break
-		}
 	}
 	return normalized
 }

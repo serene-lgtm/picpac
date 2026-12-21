@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"pack_mate/internal/domain"
 	"pack_mate/internal/dto/request"
 	"pack_mate/internal/service/agent"
+	"pack_mate/internal/service/llm"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
@@ -387,5 +389,123 @@ func TestItemDraftDailyLimit(t *testing.T) {
 	}
 	if quota.userID != user || quota.day == "" || quota.used != 3 {
 		t.Fatalf("unexpected reservation: %+v", quota)
+	}
+}
+
+// TestDraftBudgets checks that deduplication precedes the two independent draft limits.
+func TestDraftBudgets(t *testing.T) {
+	t.Parallel()
+	cats := map[string]domain.Category{"other": {Key: "other"}}
+	var names []string
+	var explicit, suggestions []agent.ItemDraft
+	for i := range 51 {
+		name := fmt.Sprintf("物品%02d", i)
+		names = append(names, name)
+		explicit = append(explicit, agent.ItemDraft{Name: name})
+		suggestions = append(suggestions, agent.ItemDraft{Name: name, Suggested: true})
+	}
+	text := strings.Join(names, "、")
+	for _, tc := range []struct {
+		name, text string
+		input      []agent.ItemDraft
+		count      int
+		first      string
+	}{
+		{"explicit", text, explicit, 50, names[0]},
+		{"scene", "去旅行需要带什么", suggestions, 12, names[0]},
+		{"limited", "去海边游泳，帮我准备5件最重要的东西，不要泳镜", suggestions, 5, names[0]},
+		{"placeholder", "去海边游泳要带什么？已有泳镜，只推荐 5 件。", suggestions, 5, names[0]},
+		{"chinese", "露营用什么？最多推荐三件。", suggestions, 3, names[0]},
+		{"mixed", names[50] + "，再加旅行装备，总共列 5 件", append(suggestions[:20:20], explicit[50]), 5, names[50]},
+		{"multi", "去滑雪需要什么？再帮我准备露营用品。总共列30件。", suggestions, 12, names[0]},
+		{"additional quantity", names[0] + "，再推荐三件装备", append(explicit[:1:1], suggestions[1:4]...), 4, names[0]},
+		{"unrelated numbers", "2个人出差3天，准备两件外套，还需要什么", suggestions, 12, names[0]},
+		{"mislabelled", "帮我准备去滑雪的物品", explicit, 12, names[0]},
+		{"long explicit with extras", text, append(explicit[:15:15], suggestions...), 15, names[0]},
+		{"priority", names[50], append(suggestions[:20:20], explicit[50]), 12, names[50]},
+		{"duplicates", names[0], append([]agent.ItemDraft{{Name: " "}, explicit[0], explicit[0]}, suggestions...), 12, names[0]},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out := normalizeItemDrafts(tc.input, cats, tc.text, itemDraftSuggestionLimit(tc.text))
+			if len(out) != tc.count || out[0].Name != tc.first {
+				t.Fatalf("expected %d drafts and %s first, got %+v", tc.count, tc.first, out)
+			}
+			seen := map[string]bool{}
+			for _, draft := range out {
+				if seen[draft.Name] || draft.Name == "" {
+					t.Fatalf("duplicate or blank: %q", draft.Name)
+				}
+				seen[draft.Name] = true
+			}
+		})
+	}
+}
+
+type draftChatFixture struct {
+	response string
+	sent     llm.ChatCompletionInput
+}
+
+func (f *draftChatFixture) CompleteChat(_ context.Context, input llm.ChatCompletionInput) (string, error) {
+	f.sent = input
+	return f.response, nil
+}
+
+// TestDraftResponses replays synthetic model JSON through the agent, quota and category mapping.
+func TestDraftResponses(t *testing.T) {
+	t.Parallel()
+	cats := &fakeAICategoryService{}
+	for _, key := range []string{"document", "medicine", "cosmetics", "clothing", "electronics", "other"} {
+		cats.categories = append(cats.categories, domain.Category{ID: bson.NewObjectID(), Key: key, Name: key})
+	}
+	for _, tc := range []struct {
+		text, response, want string
+		limit                int
+	}{
+		{"帮我添加去西藏旅行需要的东西",
+			`{"items":[],"suggestions":[{"name":"防晒霜","category_key":"cosmetics"},{"name":"防风外套","category_key":"clothing"},{"name":"身份证","category_key":"document"},{"name":" 防晒霜 ","category_key":"other"}]}`,
+			"防晒霜[cosmetics]、防风外套[clothing]、身份证[document]", 12},
+		{"去高原旅行要带什么",
+			`{"items":[{"name":"常用药","category_key":"other"}],"suggestions":[{"name":"氧气瓶","category_key":"other"},{"name":"急救包","category_key":"medicine"},{"name":"防晒霜","category_key":"cosmetics"}]}`,
+			"防晒霜[cosmetics]", 12},
+		{"只添加氧气瓶和创可贴",
+			`{"items":[{"name":"氧气瓶","category_key":"other"},{"name":"创可贴","category_key":"medicine"}],"suggestions":[]}`,
+			"氧气瓶[other]、创可贴[medicine]", 12},
+		{"帮我添加一些常用药",
+			`{"items":[],"suggestions":[{"name":"感冒药","category_key":"medicine"},{"name":"消炎药","category_key":"medicine"},{"name":"止痛药","category_key":"medicine"}]}`,
+			"感冒药[medicine]、消炎药[medicine]、止痛药[medicine]", 12},
+		{"加相机，再补充拍日出的配件，总共列三件",
+			`{"items":[{"name":"相机","category_key":"electronics"}],"suggestions":[{"name":"相机","category_key":"invalid"},{"name":"三脚架","category_key":"invalid"},{"name":"备用电池","category_key":"electronics"},{"name":"存储卡","category_key":"electronics"}]}`,
+			"相机[electronics]、三脚架[other]、备用电池[electronics]", 3},
+		{"帮我添加一些东西", `{"items":[],"suggestions":[]}`, "", 12},
+	} {
+		t.Run(tc.text, func(t *testing.T) {
+			chat := &draftChatFixture{response: tc.response}
+			quota := &fakeDraftQuota{}
+			svc := NewAISuggestionService(nil, cats, nil, agent.NewChatItemDraftExtractionAgent(chat), quota)
+			drafts, err := svc.GenerateItemDrafts(t.Context(), request.GenerateItemDraftsInput{UserID: bson.NewObjectID().Hex(), Text: tc.text})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if quota.used != 1 || len(chat.sent.Messages) != 2 {
+				t.Fatalf("unexpected quota usage or message count: %d, %d", quota.used, len(chat.sent.Messages))
+			}
+			var payload agent.ItemDraftExtractionInput
+			if err := json.Unmarshal([]byte(chat.sent.Messages[1].Content), &payload); err != nil {
+				t.Fatal(err)
+			}
+			if payload.Text != tc.text || payload.MaxItems != 50 || payload.MaxWithSuggestions != tc.limit || len(payload.Categories) != len(cats.categories) {
+				t.Fatalf("incorrect prompt input: %+v", payload)
+			}
+			var names []string
+			for _, draft := range drafts {
+				names = append(names, draft.Name+"["+draft.CategoryKey+"]")
+			}
+			got := strings.Join(names, "、")
+			t.Logf("%s | %d | %s", tc.text, len(drafts), got)
+			if got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

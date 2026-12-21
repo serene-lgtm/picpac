@@ -45,7 +45,7 @@ func TestChatItemDraftExtractionAgentExtractsDrafts(t *testing.T) {
 	if len(chat.input.Messages) != 2 {
 		t.Fatalf("expected 2 messages, got %d", len(chat.input.Messages))
 	}
-	if !strings.Contains(chat.input.Messages[0].Content, "只能提取用户明确提到的物品") {
+	if !strings.Contains(chat.input.Messages[0].Content, "suggestions") {
 		t.Fatalf("expected extraction rules in system prompt, got %s", chat.input.Messages[0].Content)
 	}
 }
@@ -69,5 +69,22 @@ func TestChatItemDraftExtractionAgentRejectsInvalidJSON(t *testing.T) {
 	_, err := extractor.ExtractItemDrafts(context.Background(), ItemDraftExtractionInput{Text: "手机"})
 	if err == nil || !strings.Contains(err.Error(), "decode item draft extraction response") {
 		t.Fatalf("expected decode failure, got %v", err)
+	}
+}
+
+// TestItemDraftSources verifies that only the response array determines suggestion provenance.
+func TestItemDraftSources(t *testing.T) {
+	t.Parallel()
+	chat := &fakeItemDraftChatClient{content: `{"suggestions":[{"name":"存储卡","category_key":"electronics","Suggested":false}],"items":[{"name":"相机","category_key":"electronics"}]}`}
+	drafts, err := NewChatItemDraftExtractionAgent(chat).ExtractItemDrafts(t.Context(), ItemDraftExtractionInput{
+		Text: "添加相机，帮我再补一些拍照需要的东西", MaxItems: 50, MaxWithSuggestions: 12,
+	})
+	if err != nil || len(drafts) != 2 || drafts[0].Name != "相机" || drafts[0].Suggested || drafts[1].Name != "存储卡" || !drafts[1].Suggested {
+		t.Fatalf("incorrect source or order: %+v, %v", drafts, err)
+	}
+	for _, field := range []string{`"max_items":50`, `"max_with_suggestions":12`, "添加相机"} {
+		if !strings.Contains(chat.input.Messages[1].Content, field) {
+			t.Errorf("missing %s in prompt", field)
+		}
 	}
 }
