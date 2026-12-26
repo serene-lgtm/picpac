@@ -27,10 +27,7 @@ type AuthResult struct {
 	User         *domain.User
 }
 
-const (
-	defaultUserAvatarObjectKey = "users/default/avatar.png"
-	passwordAlgorithmBcrypt    = "bcrypt"
-)
+const passwordAlgorithmBcrypt = "bcrypt"
 
 var (
 	// ErrPhoneCodeRateLimited indicates that another code cannot be sent yet.
@@ -519,10 +516,9 @@ func (s *authService) getOrCreatePhoneUser(ctx context.Context, phone string) (*
 	user := &domain.User{
 		ID: bson.NewObjectID(),
 		Profile: domain.UserProfile{
-			Username:        newDefaultUsername(phone),
-			Gender:          "",
-			Birthday:        nil,
-			AvatarObjectKey: defaultUserAvatarObjectKey,
+			Username: newDefaultUsername(phone),
+			Gender:   "",
+			Birthday: nil,
 		},
 		Status:    domain.UserStatusCreated,
 		CreatedAt: now,

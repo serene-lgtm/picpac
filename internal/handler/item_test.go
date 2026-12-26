@@ -169,7 +169,7 @@ func newAuthenticatedItemRouter(t *testing.T, itemService *fakeItemService) (*gi
 	if err != nil {
 		t.Fatalf("CreateAccessToken returned error: %v", err)
 	}
-	authMiddleware := NewAuthMiddleware(tokenService, &fakeAuthService{user: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: "users/default/avatar.png"}, Status: domain.UserStatusCreated}})
+	authMiddleware := NewAuthMiddleware(tokenService, &fakeAuthService{user: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}})
 	itemRoutes := router.Group("/api/v1/item")
 	itemRoutes.Use(authMiddleware.RequireAuth())
 	itemRoutes.POST("", itemHandler.CreateItem)
@@ -339,7 +339,7 @@ func TestCreateItemHandlerSignsImageURL(t *testing.T) {
 	}
 }
 
-func TestCreateItemHandlerUsesDefaultCoverWhenPhotosEmpty(t *testing.T) {
+func TestCreateItemHandlerReturnsEmptyCoverWithoutPhotosOrIcon(t *testing.T) {
 	t.Parallel()
 
 	itemService := &fakeItemService{item: &domain.Item{
@@ -373,8 +373,7 @@ func TestCreateItemHandlerUsesDefaultCoverWhenPhotosEmpty(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("failed to decode response: %v", err)
 	}
-	expectedCoverURL := "https://signed.example/items/default/cover.jpg?Expires=3600&Signature=test"
-	if resp.CoverImageURL != expectedCoverURL || len(resp.Photos) != 0 {
+	if resp.CoverImageURL != "" || resp.Photos == nil || len(resp.Photos) != 0 {
 		t.Fatalf("unexpected default cover response: %+v", resp)
 	}
 }

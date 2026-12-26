@@ -18,12 +18,6 @@ import (
 	"github.com/go-playground/validator/v10"
 )
 
-const (
-	defaultUserAvatarObjectKey         = "users/default/avatar.png"
-	legacyDefaultUserAvatarObjectKey   = "users/default/profile/avatar/source.jpg"
-	previousDefaultUserAvatarObjectKey = "users/default/profile/avatar.jpg"
-)
-
 // AuthHandler handles auth HTTP requests.
 type AuthHandler struct {
 	profileUpload config.ProfileUploadConfig
@@ -449,10 +443,10 @@ func (h *AuthHandler) buildUserResponse(ctx context.Context, user *domain.User) 
 
 func (h *AuthHandler) signAvatarURL(ctx context.Context, objectKey string) (string, error) {
 	objectKey = strings.TrimSpace(objectKey)
-	if objectKey == "" {
+	// Older profiles may still store a shared placeholder instead of an upload.
+	if objectKey == "" || strings.HasPrefix(objectKey, "users/default/") {
 		return "", nil
 	}
-	objectKey = normalizeAvatarObjectKey(objectKey)
 	if h.urlSigner == nil {
 		return "", fmt.Errorf("sign user avatar url failed: url signer is not configured")
 	}
@@ -463,13 +457,6 @@ func (h *AuthHandler) signAvatarURL(ctx context.Context, objectKey string) (stri
 	}
 
 	return signedURL, nil
-}
-
-func normalizeAvatarObjectKey(objectKey string) string {
-	if objectKey == legacyDefaultUserAvatarObjectKey || objectKey == previousDefaultUserAvatarObjectKey {
-		return defaultUserAvatarObjectKey
-	}
-	return objectKey
 }
 
 func formatUserBirthday(value *time.Time) string {

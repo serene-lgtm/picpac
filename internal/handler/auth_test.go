@@ -144,9 +144,8 @@ func (s *fakeAuthService) defaultUser() *domain.User {
 	return &domain.User{
 		ID: bson.NewObjectID(),
 		Profile: domain.UserProfile{
-			Username:        "用户8000",
-			Gender:          "",
-			AvatarObjectKey: "users/default/avatar.png",
+			Username: "用户8000",
+			Gender:   "",
 		},
 		Status: domain.UserStatusCreated,
 	}
@@ -228,10 +227,10 @@ func TestLoginWithPhoneHandlerReturnsTokens(t *testing.T) {
 	if resp.AccessToken == "" || resp.RefreshToken == "" || resp.User.Profile.Username != "用户8000" {
 		t.Fatalf("unexpected response: %+v", resp)
 	}
-	if resp.User.Profile.AvatarURL != "https://signed.example/users/default/avatar.png?Expires=3600&Signature=test" {
+	if resp.User.Profile.AvatarURL != "" {
 		t.Fatalf("unexpected avatar_url: %s", resp.User.Profile.AvatarURL)
 	}
-	if resp.User.Profile.AvatarSourceURL != "https://signed.example/users/default/avatar.png?Expires=3600&Signature=test" {
+	if resp.User.Profile.AvatarSourceURL != "" {
 		t.Fatalf("unexpected avatar_source_url: %s", resp.User.Profile.AvatarSourceURL)
 	}
 }
@@ -340,7 +339,7 @@ func TestSetupPasswordHandlerUsesCurrentUserID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateAccessToken returned error: %v", err)
 	}
-	authService := &fakeAuthService{user: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: "users/default/avatar.png"}, Status: domain.UserStatusCreated}}
+	authService := &fakeAuthService{user: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	authHandler := NewAuthHandler(authService, fakeObjectURLSigner{})
 	authMiddleware := NewAuthMiddleware(tokenService, authHandler.svc)
 	router.POST("/api/v1/auth/password/setup", authMiddleware.RequireAuth(), authHandler.SetupPassword)
@@ -373,7 +372,7 @@ func TestSetupPasswordHandlerMapsWeakPassword(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateAccessToken returned error: %v", err)
 	}
-	authHandler := NewAuthHandler(&fakeAuthService{setupPasswordErr: errors.New("password is too weak"), user: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: "users/default/avatar.png"}, Status: domain.UserStatusCreated}}, fakeObjectURLSigner{})
+	authHandler := NewAuthHandler(&fakeAuthService{setupPasswordErr: errors.New("password is too weak"), user: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}, fakeObjectURLSigner{})
 	authMiddleware := NewAuthMiddleware(tokenService, authHandler.svc)
 	router.POST("/api/v1/auth/password/setup", authMiddleware.RequireAuth(), authHandler.SetupPassword)
 
@@ -399,7 +398,7 @@ func TestChangePasswordHandlerUsesCurrentUserID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateAccessToken returned error: %v", err)
 	}
-	authService := &fakeAuthService{user: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: "users/default/avatar.png"}, Status: domain.UserStatusCreated}}
+	authService := &fakeAuthService{user: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	authHandler := NewAuthHandler(authService, fakeObjectURLSigner{})
 	authMiddleware := NewAuthMiddleware(tokenService, authHandler.svc)
 	router.PUT("/api/v1/auth/password", authMiddleware.RequireAuth(), authHandler.ChangePassword)
@@ -434,7 +433,7 @@ func TestChangePasswordHandlerMapsInvalidPassword(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateAccessToken returned error: %v", err)
 	}
-	authHandler := NewAuthHandler(&fakeAuthService{changePasswordErr: errors.New("password is invalid"), user: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: "users/default/avatar.png"}, Status: domain.UserStatusCreated}}, fakeObjectURLSigner{})
+	authHandler := NewAuthHandler(&fakeAuthService{changePasswordErr: errors.New("password is invalid"), user: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}, fakeObjectURLSigner{})
 	authMiddleware := NewAuthMiddleware(tokenService, authHandler.svc)
 	router.PUT("/api/v1/auth/password", authMiddleware.RequireAuth(), authHandler.ChangePassword)
 
@@ -565,7 +564,7 @@ func TestMeHandlerReturnsCurrentUser(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateAccessToken returned error: %v", err)
 	}
-	authHandler := NewAuthHandler(&fakeAuthService{user: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: "users/default/avatar.png"}, Status: domain.UserStatusCreated}}, fakeObjectURLSigner{})
+	authHandler := NewAuthHandler(&fakeAuthService{user: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}, fakeObjectURLSigner{})
 	authMiddleware := NewAuthMiddleware(tokenService, authHandler.svc)
 	router.GET("/api/v1/me", authMiddleware.RequireAuth(), authHandler.Me)
 
@@ -594,7 +593,7 @@ func TestGetSecurityHandlerReturnsCurrentSecurity(t *testing.T) {
 		t.Fatalf("CreateAccessToken returned error: %v", err)
 	}
 	authService := &fakeAuthService{
-		user:     &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: "users/default/avatar.png"}, Status: domain.UserStatusCreated},
+		user:     &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated},
 		security: &domain.AuthSecurity{Phone: "138****8000", PasswordSetup: false},
 	}
 	authHandler := NewAuthHandler(authService, fakeObjectURLSigner{})
@@ -668,7 +667,7 @@ func TestMeHandlerReturnsDisplayAndSourceAvatarURLs(t *testing.T) {
 	}
 }
 
-func TestMeHandlerNormalizesLegacyDefaultAvatarURL(t *testing.T) {
+func TestMeHandlerSkipsLegacyDefaultAvatarSigning(t *testing.T) {
 	t.Parallel()
 
 	gin.SetMode(gin.TestMode)
@@ -683,11 +682,12 @@ func TestMeHandlerNormalizesLegacyDefaultAvatarURL(t *testing.T) {
 	authHandler := NewAuthHandler(&fakeAuthService{user: &domain.User{
 		ID: userID,
 		Profile: domain.UserProfile{
-			Username:        "用户8000",
-			AvatarObjectKey: "users/default/profile/avatar/source.jpg",
+			Username:               "用户8000",
+			AvatarObjectKey:        "users/default/profile/avatar/source.jpg",
+			AvatarDisplayObjectKey: "users/default/avatar.png",
 		},
 		Status: domain.UserStatusCreated,
-	}}, fakeObjectURLSigner{})
+	}}, nil)
 	authMiddleware := NewAuthMiddleware(tokenService, authHandler.svc)
 	router.GET("/api/v1/me", authMiddleware.RequireAuth(), authHandler.Me)
 
@@ -707,8 +707,7 @@ func TestMeHandlerNormalizesLegacyDefaultAvatarURL(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("failed to decode response: %v", err)
 	}
-	expectedAvatarURL := "https://signed.example/users/default/avatar.png?Expires=3600&Signature=test"
-	if resp.Profile.AvatarURL != expectedAvatarURL || resp.Profile.AvatarSourceURL != expectedAvatarURL {
+	if resp.Profile.AvatarURL != "" || resp.Profile.AvatarSourceURL != "" {
 		t.Fatalf("unexpected avatar response: %+v", resp.Profile)
 	}
 }
@@ -725,7 +724,7 @@ func TestDeleteMeHandlerReturnsDeleted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateAccessToken returned error: %v", err)
 	}
-	authService := &fakeAuthService{user: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: "users/default/avatar.png"}, Status: domain.UserStatusCreated}}
+	authService := &fakeAuthService{user: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	authHandler := NewAuthHandler(authService, fakeObjectURLSigner{})
 	authMiddleware := NewAuthMiddleware(tokenService, authHandler.svc)
 	router.DELETE("/api/v1/auth/me", authMiddleware.RequireAuth(), authHandler.DeleteMe)
@@ -757,7 +756,7 @@ func TestUpdateMyProfileHandlerReturnsUpdatedUser(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateAccessToken returned error: %v", err)
 	}
-	authHandler := NewAuthHandler(&fakeAuthService{user: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "旧用户名", AvatarObjectKey: "users/default/avatar.png"}, Status: domain.UserStatusCreated}}, fakeObjectURLSigner{})
+	authHandler := NewAuthHandler(&fakeAuthService{user: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "旧用户名"}, Status: domain.UserStatusCreated}}, fakeObjectURLSigner{})
 	authMiddleware := NewAuthMiddleware(tokenService, authHandler.svc)
 	router.PUT("/api/v1/me/profile", authMiddleware.RequireAuth(), authHandler.UpdateMyProfile)
 

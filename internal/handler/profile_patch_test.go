@@ -31,7 +31,7 @@ func (s *profilePatchService) PatchMyProfile(_ context.Context, id string, input
 	if s.err != nil {
 		return nil, s.err
 	}
-	return &domain.User{Profile: domain.UserProfile{Username: "stored", AvatarObjectKey: defaultUserAvatarObjectKey}}, nil
+	return &domain.User{Profile: domain.UserProfile{Username: "stored"}}, nil
 }
 
 // TestProfilePatchHandler verifies multipart presence, validation and response mapping.
