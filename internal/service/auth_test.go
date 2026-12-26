@@ -343,8 +343,8 @@ func TestLoginWithPhoneCreatesUserOnFirstLogin(t *testing.T) {
 	if users.created.Profile.Username != "picpacker_8000" {
 		t.Fatalf("expected default username picpacker_8000, got %+v", users.created.Profile)
 	}
-	if users.created.Profile.AvatarObjectKey != defaultUserAvatarObjectKey {
-		t.Fatalf("expected default avatar object key %s, got %s", defaultUserAvatarObjectKey, users.created.Profile.AvatarObjectKey)
+	if users.created.Profile.AvatarObjectKey != "" || users.created.Profile.AvatarDisplayObjectKey != "" {
+		t.Fatal("new user should have no stored avatar keys")
 	}
 	if users.created.Profile.Gender != "" || users.created.Profile.Birthday != nil {
 		t.Fatalf("expected empty gender and birthday, got %+v", users.created.Profile)
@@ -361,7 +361,7 @@ func TestLoginWithPhoneReusesExistingUser(t *testing.T) {
 	t.Parallel()
 
 	userID := bson.NewObjectID()
-	user := &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusCreated}
+	user := &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}
 	users := &fakeUserRepository{got: user}
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000"}}
 	svc := newTestAuthService(users, identities, &fakeRefreshTokenRepository{}, &recordingPhoneVerificationService{})
@@ -386,7 +386,7 @@ func TestLoginWithPhonePasswordReturnsTokens(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateFromPassword returned error: %v", err)
 	}
-	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusCreated}}
+	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	passwords := &fakeUserPasswordCredentialRepository{got: &domain.UserPasswordCredential{UserID: userID, PasswordHash: string(passwordHash), PasswordAlgo: passwordAlgorithmBcrypt, FailedAttemptCount: 2}}
 	refreshTokens := &fakeRefreshTokenRepository{}
@@ -416,7 +416,7 @@ func TestLoginWithPhonePasswordRecordsFailure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateFromPassword returned error: %v", err)
 	}
-	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusCreated}}
+	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	passwords := &fakeUserPasswordCredentialRepository{got: &domain.UserPasswordCredential{UserID: userID, PasswordHash: string(passwordHash), PasswordAlgo: passwordAlgorithmBcrypt, FailedAttemptCount: 1}}
 	cfg := validAuthConfig()
@@ -442,7 +442,7 @@ func TestLoginWithPhonePasswordLocksAfterMaxFailures(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateFromPassword returned error: %v", err)
 	}
-	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusCreated}}
+	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	passwords := &fakeUserPasswordCredentialRepository{got: &domain.UserPasswordCredential{UserID: userID, PasswordHash: string(passwordHash), PasswordAlgo: passwordAlgorithmBcrypt, FailedAttemptCount: 4}}
 	cfg := validAuthConfig()
@@ -469,7 +469,7 @@ func TestLoginWithPhonePasswordResetsFailuresAfterLockExpires(t *testing.T) {
 		t.Fatalf("GenerateFromPassword returned error: %v", err)
 	}
 	expiredLockedUntil := time.Now().UTC().Add(-time.Minute)
-	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusCreated}}
+	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	passwords := &fakeUserPasswordCredentialRepository{got: &domain.UserPasswordCredential{UserID: userID, PasswordHash: string(passwordHash), PasswordAlgo: passwordAlgorithmBcrypt, FailedAttemptCount: 5, LockedUntil: &expiredLockedUntil}}
 	cfg := validAuthConfig()
@@ -496,7 +496,7 @@ func TestLoginWithPhonePasswordRejectsLockedCredential(t *testing.T) {
 		t.Fatalf("GenerateFromPassword returned error: %v", err)
 	}
 	lockedUntil := time.Now().UTC().Add(15 * time.Minute)
-	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusCreated}}
+	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	passwords := &fakeUserPasswordCredentialRepository{got: &domain.UserPasswordCredential{UserID: userID, PasswordHash: string(passwordHash), PasswordAlgo: passwordAlgorithmBcrypt, FailedAttemptCount: 5, LockedUntil: &lockedUntil}}
 	cfg := validAuthConfig()
@@ -518,7 +518,7 @@ func TestLoginWithPhonePasswordRejectsMissingCredential(t *testing.T) {
 	t.Parallel()
 
 	userID := bson.NewObjectID()
-	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusCreated}}
+	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	cfg := validAuthConfig()
 	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, &fakeUserPasswordCredentialRepository{}, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod")
@@ -536,7 +536,7 @@ func TestGetSecurityReturnsMaskedPhoneAndPasswordSetup(t *testing.T) {
 	t.Parallel()
 
 	userID := bson.NewObjectID()
-	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusCreated}}
+	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	passwords := &fakeUserPasswordCredentialRepository{got: &domain.UserPasswordCredential{UserID: userID, PasswordHash: "hash", PasswordAlgo: passwordAlgorithmBcrypt}}
 	cfg := validAuthConfig()
@@ -555,7 +555,7 @@ func TestGetSecurityReturnsFalseWhenPasswordMissing(t *testing.T) {
 	t.Parallel()
 
 	userID := bson.NewObjectID()
-	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusCreated}}
+	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	passwords := &fakeUserPasswordCredentialRepository{}
 	cfg := validAuthConfig()
@@ -574,7 +574,7 @@ func TestGetSecurityAllowsMissingPhoneIdentity(t *testing.T) {
 	t.Parallel()
 
 	userID := bson.NewObjectID()
-	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusCreated}}
+	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	passwords := &fakeUserPasswordCredentialRepository{got: &domain.UserPasswordCredential{UserID: userID, PasswordHash: "hash", PasswordAlgo: passwordAlgorithmBcrypt}}
 	cfg := validAuthConfig()
 	svc := NewAuthService(users, &fakeAuthIdentityRepository{}, &fakeRefreshTokenRepository{}, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod")
@@ -592,7 +592,7 @@ func TestSetupPasswordCreatesCredential(t *testing.T) {
 	t.Parallel()
 
 	userID := bson.NewObjectID()
-	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusCreated}}
+	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	passwords := &fakeUserPasswordCredentialRepository{}
 	cfg := validAuthConfig()
@@ -624,7 +624,7 @@ func TestSetupPasswordAllowsConfiguredSpecialCharacters(t *testing.T) {
 	t.Parallel()
 
 	userID := bson.NewObjectID()
-	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusCreated}}
+	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	passwords := &fakeUserPasswordCredentialRepository{}
 	cfg := validAuthConfig()
@@ -647,7 +647,7 @@ func TestSetupPasswordRejectsExistingCredential(t *testing.T) {
 	t.Parallel()
 
 	userID := bson.NewObjectID()
-	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusCreated}}
+	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	passwords := &fakeUserPasswordCredentialRepository{got: &domain.UserPasswordCredential{UserID: userID, PasswordHash: "hash"}}
 	cfg := validAuthConfig()
@@ -668,7 +668,7 @@ func TestSetupPasswordRejectsMismatchedPhone(t *testing.T) {
 
 	userID := bson.NewObjectID()
 	otherUserID := bson.NewObjectID()
-	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusCreated}}
+	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: otherUserID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	cfg := validAuthConfig()
 	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, &fakeUserPasswordCredentialRepository{}, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod")
@@ -687,7 +687,7 @@ func TestSetupPasswordRejectsWeakPassword(t *testing.T) {
 	t.Parallel()
 
 	userID := bson.NewObjectID()
-	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusCreated}}
+	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	cfg := validAuthConfig()
 	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, &fakeUserPasswordCredentialRepository{}, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod")
@@ -706,7 +706,7 @@ func TestSetupPasswordRejectsLongPassword(t *testing.T) {
 	t.Parallel()
 
 	userID := bson.NewObjectID()
-	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusCreated}}
+	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	cfg := validAuthConfig()
 	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, &fakeUserPasswordCredentialRepository{}, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod")
@@ -725,7 +725,7 @@ func TestSetupPasswordRejectsInvalidPasswordCharacters(t *testing.T) {
 	t.Parallel()
 
 	userID := bson.NewObjectID()
-	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusCreated}}
+	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	cfg := validAuthConfig()
 	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, &fakeUserPasswordCredentialRepository{}, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod")
@@ -750,7 +750,7 @@ func TestChangePasswordUpdatesCredentialAndRevokesRefreshTokens(t *testing.T) {
 	}
 	lastUsedAt := time.Now().UTC().Add(-time.Hour)
 	lockedUntil := time.Now().UTC().Add(15 * time.Minute)
-	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusCreated}}
+	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	passwords := &fakeUserPasswordCredentialRepository{got: &domain.UserPasswordCredential{
 		UserID:             userID,
 		PasswordHash:       string(oldPasswordHash),
@@ -793,7 +793,7 @@ func TestChangePasswordRejectsInvalidOldPassword(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateFromPassword returned error: %v", err)
 	}
-	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusCreated}}
+	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	passwords := &fakeUserPasswordCredentialRepository{got: &domain.UserPasswordCredential{UserID: userID, PasswordHash: string(oldPasswordHash), PasswordAlgo: passwordAlgorithmBcrypt}}
 	refreshTokens := &fakeRefreshTokenRepository{}
 	cfg := validAuthConfig()
@@ -816,7 +816,7 @@ func TestChangePasswordRejectsMissingCredential(t *testing.T) {
 	t.Parallel()
 
 	userID := bson.NewObjectID()
-	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusCreated}}
+	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	cfg := validAuthConfig()
 	svc := NewAuthService(users, &fakeAuthIdentityRepository{}, &fakeRefreshTokenRepository{}, &fakeUserPasswordCredentialRepository{}, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod")
 
@@ -838,7 +838,7 @@ func TestChangePasswordRejectsSamePassword(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateFromPassword returned error: %v", err)
 	}
-	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusCreated}}
+	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	passwords := &fakeUserPasswordCredentialRepository{got: &domain.UserPasswordCredential{UserID: userID, PasswordHash: string(oldPasswordHash), PasswordAlgo: passwordAlgorithmBcrypt}}
 	refreshTokens := &fakeRefreshTokenRepository{}
 	cfg := validAuthConfig()
@@ -902,7 +902,7 @@ func TestRefreshReturnsAccessTokenWithoutRotatingRefreshToken(t *testing.T) {
 		t.Fatalf("CreateRefreshToken returned error: %v", err)
 	}
 	userID := bson.NewObjectID()
-	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusCreated}}
+	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	refreshTokens := &fakeRefreshTokenRepository{got: &domain.RefreshToken{
 		UserID:    userID,
 		TokenHash: hash,
@@ -945,8 +945,7 @@ func TestDeleteMeDeletesUserAndRevokesAuthState(t *testing.T) {
 	users := &fakeUserRepository{got: &domain.User{
 		ID: userID,
 		Profile: domain.UserProfile{
-			Username:        "用户8000",
-			AvatarObjectKey: defaultUserAvatarObjectKey,
+			Username: "用户8000",
 		},
 		Status: domain.UserStatusCreated,
 	}}
@@ -1040,7 +1039,7 @@ func TestMeReturnsUser(t *testing.T) {
 	t.Parallel()
 
 	userID := bson.NewObjectID()
-	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusCreated}}
+	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	svc := newTestAuthService(users, &fakeAuthIdentityRepository{}, &fakeRefreshTokenRepository{}, &recordingPhoneVerificationService{})
 
 	user, err := svc.Me(context.Background(), userID.Hex())
@@ -1056,7 +1055,7 @@ func TestUpdateMyProfileUpdatesUser(t *testing.T) {
 	t.Parallel()
 
 	userID := bson.NewObjectID()
-	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "旧用户名", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusCreated}}
+	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "旧用户名"}, Status: domain.UserStatusCreated}}
 	svc := newTestAuthService(users, &fakeAuthIdentityRepository{}, &fakeRefreshTokenRepository{}, &recordingPhoneVerificationService{})
 
 	user, err := svc.UpdateMyProfile(context.Background(), userID.Hex(), request.UpdateMyProfileInput{
@@ -1087,7 +1086,7 @@ func TestUpdateMyProfileRejectsInvalidGender(t *testing.T) {
 	t.Parallel()
 
 	userID := bson.NewObjectID()
-	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "旧用户名", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusCreated}}
+	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "旧用户名"}, Status: domain.UserStatusCreated}}
 	svc := newTestAuthService(users, &fakeAuthIdentityRepository{}, &fakeRefreshTokenRepository{}, &recordingPhoneVerificationService{})
 
 	_, err := svc.UpdateMyProfile(context.Background(), userID.Hex(), request.UpdateMyProfileInput{
@@ -1102,11 +1101,11 @@ func TestUpdateMyProfileRejectsInvalidGender(t *testing.T) {
 	}
 }
 
-func TestUpdateMyProfileKeepsDefaultAvatarWhenFileMissing(t *testing.T) {
+func TestUpdateMyProfileKeepsEmptyAvatarWhenFileMissing(t *testing.T) {
 	t.Parallel()
 
 	userID := bson.NewObjectID()
-	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "旧用户名", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusCreated}}
+	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "旧用户名"}, Status: domain.UserStatusCreated}}
 	svc := newTestAuthService(users, &fakeAuthIdentityRepository{}, &fakeRefreshTokenRepository{}, &recordingPhoneVerificationService{})
 
 	user, err := svc.UpdateMyProfile(context.Background(), userID.Hex(), request.UpdateMyProfileInput{
@@ -1117,8 +1116,8 @@ func TestUpdateMyProfileKeepsDefaultAvatarWhenFileMissing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UpdateMyProfile returned error: %v", err)
 	}
-	if user.Profile.AvatarObjectKey != defaultUserAvatarObjectKey {
-		t.Fatalf("expected default avatar object key to be kept, got %s", user.Profile.AvatarObjectKey)
+	if user.Profile.AvatarObjectKey != "" {
+		t.Fatalf("expected empty avatar object key, got %s", user.Profile.AvatarObjectKey)
 	}
 	if user.Profile.Gender != domain.UserGenderPrivate {
 		t.Fatalf("expected private gender, got %s", user.Profile.Gender)
@@ -1132,7 +1131,7 @@ func TestMeRejectsDeletedUser(t *testing.T) {
 	t.Parallel()
 
 	userID := bson.NewObjectID()
-	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusDeleted}}
+	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusDeleted}}
 	svc := newTestAuthService(users, &fakeAuthIdentityRepository{}, &fakeRefreshTokenRepository{}, &recordingPhoneVerificationService{})
 
 	_, err := svc.Me(context.Background(), userID.Hex())
@@ -1145,7 +1144,7 @@ func TestMeRejectsDisabledUser(t *testing.T) {
 	t.Parallel()
 
 	userID := bson.NewObjectID()
-	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000", AvatarObjectKey: defaultUserAvatarObjectKey}, Status: domain.UserStatusDisabled}}
+	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusDisabled}}
 	svc := newTestAuthService(users, &fakeAuthIdentityRepository{}, &fakeRefreshTokenRepository{}, &recordingPhoneVerificationService{})
 
 	_, err := svc.Me(context.Background(), userID.Hex())

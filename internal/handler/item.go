@@ -16,8 +16,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const defaultItemCoverObjectKey = "items/default/cover.jpg"
-
 // ItemHandler handles item HTTP requests.
 type ItemHandler struct {
 	svc        service.ItemService
@@ -334,14 +332,8 @@ func (h *ItemHandler) buildItemResponse(ctx context.Context, item *domain.Item) 
 	}
 	if len(photos) > 0 {
 		itemResponse.CoverImageURL = photos[0].ImageURL
-	} else if itemResponse.IconURL != "" {
-		itemResponse.CoverImageURL = itemResponse.IconURL
 	} else {
-		coverImageURL, err := h.signObjectURL(ctx, defaultItemCoverObjectKey, "default cover image")
-		if err != nil {
-			return response.ItemResponse{}, err
-		}
-		itemResponse.CoverImageURL = coverImageURL
+		itemResponse.CoverImageURL = itemResponse.IconURL
 	}
 	if category != nil {
 		itemResponse.CategoryID = category.ID.Hex()

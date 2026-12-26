@@ -16,8 +16,8 @@ picpac 是一个个人物品管理手机 app 的后端服务。
 - API 风格：RESTful
 
 图片 URL 约定：
-- 接口响应中的 `avatar_url`、`icon_url`、`cover_image_url`、`photos[].source_image_url`、`photos[].image_url` 是临时 signed URL，会过期。
-- 用户上传头像的 `avatar_url` 指向后端生成的 display 图，`avatar_source_url` 指向上传原图；默认头像不区分 source/display，两个字段返回同一个默认头像 URL。
+- 接口响应中的 `avatar_url`、`avatar_source_url`、`icon_url`、`cover_image_url`、`photos[].source_image_url`、`photos[].image_url` 非空时均为临时 signed URL，会过期。
+- 用户上传头像的 `avatar_url` 指向后端生成的 display 图，`avatar_source_url` 指向上传原图。未上传头像时，两个字段均返回空字符串。
 - `photos[].image_url` 指向后端生成的 display 图；`photos[].source_image_url` 指向上传原图。
 - 当前上传图片支持 JPEG、PNG、GIF；display 图统一生成为 JPEG。
 - JPEG display 图生成前按 EXIF Orientation 校正旋转/镜像，再等比例缩放；source 保留原图。已有 display 图片需要重新上传后才会重新生成。
@@ -25,19 +25,16 @@ picpac 是一个个人物品管理手机 app 的后端服务。
 - 后端持久化 OSS object key，不把带 `Expires`、`OSSAccessKeyId`、`Signature` 的 URL 写入 MongoDB。
 
 OSS object key 约定：
-- 默认头像：`users/default/avatar.png`
 - 用户头像：`users/user_{user_id}/profile/avatar/source.<ext>`
 - 用户头像展示图：`users/user_{user_id}/profile/avatar/display.jpg`
 - 共享物品图标使用 `item_icons/{category_key}/{item_key}.webp`
-- 默认 Item cover：`items/default/cover.jpg`
 - Item 照片：`items/user_{user_id}/item_{item_id}/photos/photo_{photo_id}/source.<ext>`
 - Item 照片展示图：`items/user_{user_id}/item_{item_id}/photos/photo_{photo_id}/display.jpg`
 
-系统默认图片：
-- User default avatar 需要预先上传到 OSS：`users/default/avatar.png`
-- Item default cover 需要预先上传到 OSS：`items/default/cover.jpg`
-- 默认头像不区分 source/display；当用户未上传头像时，`avatar_url` 和 `avatar_source_url` 都会返回该默认头像的 signed URL。
-- 个人物品响应的 `icon_url` 为共享图标的签名 URL，无图标时为空字符串。`cover_image_url` 依次使用首张照片、物品图标、默认礼物盒。图标和默认封面都不写入 `photos`，添加或删除照片保留图标。
+客户端本地兜底图片：
+- 默认头像、默认物品封面和空套组收纳盒随 App 打包，无需上传 OSS。后端不为这些图片生成签名 URL。
+- 新用户的头像 object key 为空。旧用户保留的系统默认头像 key 按未上传头像处理。
+- 个人物品响应的 `icon_url` 为共享图标的签名 URL，无图标时为空字符串。`cover_image_url` 优先返回首张照片的展示地址，其次返回 `icon_url`，两者都没有时返回空字符串。图标和默认封面都不写入 `photos`，添加或删除照片保留图标。
 
 ## Formal APIs
 
@@ -175,8 +172,8 @@ MongoDB 不可用或检查超时时返回 `503`：
       "username": "picpacker_8000",
       "gender": "",
       "birthday": "",
-      "avatar_url": "https://picpac.oss-cn-shanghai.aliyuncs.com/users/default/avatar.png?Expires=1783588103&OSSAccessKeyId=...&Signature=...",
-      "avatar_source_url": "https://picpac.oss-cn-shanghai.aliyuncs.com/users/default/avatar.png?Expires=1783588103&OSSAccessKeyId=...&Signature=..."
+      "avatar_url": "",
+      "avatar_source_url": ""
     },
     "status": "created"
   }
@@ -230,8 +227,8 @@ MongoDB 不可用或检查超时时返回 `503`：
       "username": "picpacker_8000",
       "gender": "",
       "birthday": "",
-      "avatar_url": "https://picpac.oss-cn-shanghai.aliyuncs.com/users/default/avatar.png?Expires=1783588103&OSSAccessKeyId=...&Signature=...",
-      "avatar_source_url": "https://picpac.oss-cn-shanghai.aliyuncs.com/users/default/avatar.png?Expires=1783588103&OSSAccessKeyId=...&Signature=..."
+      "avatar_url": "",
+      "avatar_source_url": ""
     },
     "status": "created"
   }
@@ -489,8 +486,8 @@ MongoDB 不可用或检查超时时返回 `503`：
     "username": "picpacker_8000",
     "gender": "",
     "birthday": "",
-    "avatar_url": "https://picpac.oss-cn-shanghai.aliyuncs.com/users/default/avatar.png?Expires=1783588103&OSSAccessKeyId=...&Signature=...",
-    "avatar_source_url": "https://picpac.oss-cn-shanghai.aliyuncs.com/users/default/avatar.png?Expires=1783588103&OSSAccessKeyId=...&Signature=..."
+    "avatar_url": "",
+    "avatar_source_url": ""
   },
   "status": "created"
 }
@@ -511,7 +508,7 @@ MongoDB 不可用或检查超时时返回 `503`：
 用途：
 - 更新当前登录用户的 profile
 - 后端会接收头像文件并同时上传 source 原图和 display 展示图到阿里云 OSS，MongoDB 只保存头像 object key，不保存临时 URL
-- 如果不上传新的头像文件，会保留当前已有的头像 object key；首次登录创建的默认头像 object key 是 `users/default/avatar.png`
+- 不上传新头像时保留已有头像。未设置头像时，客户端直接展示本地默认头像。
 
 请求头：
 - `Authorization: Bearer <access_token>`
@@ -701,7 +698,7 @@ curl -X PATCH 'http://localhost:9090/api/v1/me/profile' \
 ```
 
 - `401` 表示登录失效，`500` 表示读取或签名失败。
-- `key` 在全部分类中唯一。`icon_url` 仅供展示，加载失败时使用本地礼物盒。
+- `key` 在全部分类中唯一。`icon_url` 仅供展示，加载失败时使用本地蒙布问号。
 
 #### 导入常用物品
 
@@ -727,7 +724,7 @@ curl -X PATCH 'http://localhost:9090/api/v1/me/profile' \
 - 每张上传照片都会保存 source 原图，并自动生成一张 display 展示图
 - 当前最多支持 6 张照片，照片顺序按 multipart 中的上传顺序保存
 - 第一张照片会作为 item tile 的 cover；`cover_image_url` 等于 `photos[0].image_url`
-- 如果没有上传照片，`cover_image_url` 会返回默认 item cover 的 signed URL，`photos` 仍为空数组
+- 创建时未上传照片且没有共享图标，`cover_image_url` 返回空字符串，`photos` 为空数组。
 - 新创建的 item 会默认写入 `created` 状态
 - `user_id` 从当前登录用户读取，不接受前端显式传入
 
@@ -825,7 +822,7 @@ curl -X PATCH 'http://localhost:9090/api/v1/me/profile' \
       "category_name": "电子设备",
       "name": "手机",
       "description": "主力机",
-      "cover_image_url": "https://picpac.oss-cn-shanghai.aliyuncs.com/items/default/cover.jpg?Expires=1783588103&OSSAccessKeyId=...&Signature=...",
+      "cover_image_url": "",
       "photos": [],
       "status": "created"
     }
@@ -967,7 +964,7 @@ curl -X PATCH 'http://localhost:9090/api/v1/me/profile' \
 - 如果上传 `photos` 或旧字段 `image`，会整体替换该 item 的照片列表
 - 如果不上传照片字段，则保留原照片列表
 - 当前最多支持 6 张照片，第一张照片会作为 item tile 的 cover
-- 如果 item 没有照片，`cover_image_url` 优先返回 `icon_url`，没有图标时返回默认封面，`photos` 仍为空数组
+- 如果 item 没有照片，`cover_image_url` 优先返回 `icon_url`，没有图标时返回空字符串，`photos` 仍为空数组
 - 如果 item 已被逻辑删除，则不允许更新
 
 请求类型：

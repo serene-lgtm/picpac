@@ -55,18 +55,19 @@ func TestPresetHandlers(t *testing.T) {
 	}
 }
 
-func TestCoverPrefersPhotoThenPresetIconThenDefault(t *testing.T) {
+func TestCoverPrefersPhotoThenPresetIconThenEmpty(t *testing.T) {
 	h := NewItemHandler(nil, nil, fakeObjectURLSigner{})
 	item := &domain.Item{IconObjectKey: "item_icons/electronics/phone.webp", Photos: []domain.ItemPhoto{{DisplayObjectKey: "photo.jpg", SourceObjectKey: "original.jpg"}}}
-	for _, want := range []string{"photo.jpg", "phone.webp", defaultItemCoverObjectKey} {
+	for _, want := range []string{"photo.jpg", "phone.webp"} {
 		r, err := h.buildItemResponse(context.Background(), item)
 		if err != nil || !strings.Contains(r.CoverImageURL, want) || len(r.Photos) != len(item.Photos) || (r.IconURL == "") != (item.IconObjectKey == "") {
 			t.Fatalf("expected %s: %+v, %v", want, r, err)
 		}
-		if len(item.Photos) > 0 {
-			item.Photos = nil
-		} else {
-			item.IconObjectKey = ""
-		}
+		item.Photos = nil
+	}
+	item.IconObjectKey = ""
+	r, err := NewItemHandler(nil, nil, nil).buildItemResponse(context.Background(), item)
+	if err != nil || r.CoverImageURL != "" || r.IconURL != "" {
+		t.Fatalf("expected empty cover without signing: %+v, %v", r, err)
 	}
 }

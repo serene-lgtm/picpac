@@ -53,7 +53,7 @@ func TestProfilePatchPreservesOmittedFields(t *testing.T) {
 	for _, name := range []string{"username", "clear birthday", "set birthday", "empty", "invalid name", "invalid gender", "invalid birthday"} {
 		t.Run(name, func(t *testing.T) {
 			date := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
-			users := &fakeUserRepository{got: &domain.User{ID: bson.NewObjectID(), Status: domain.UserStatusCreated, Profile: domain.UserProfile{Username: "old", Gender: domain.UserGenderPrivate, Birthday: &date, AvatarObjectKey: defaultUserAvatarObjectKey}}}
+			users := &fakeUserRepository{got: &domain.User{ID: bson.NewObjectID(), Status: domain.UserStatusCreated, Profile: domain.UserProfile{Username: "old", Gender: domain.UserGenderPrivate, Birthday: &date, AvatarObjectKey: "users/user_1/profile/avatar/source.png"}}}
 			svc := newTestAuthService(users, &fakeAuthIdentityRepository{}, &fakeRefreshTokenRepository{}, &recordingPhoneVerificationService{})
 			input := ProfilePatchInput{}
 			value := ""
@@ -86,7 +86,7 @@ func TestProfilePatchPreservesOmittedFields(t *testing.T) {
 				}
 				return
 			}
-			if user.Profile.AvatarObjectKey != defaultUserAvatarObjectKey || user.Profile.Gender != domain.UserGenderPrivate {
+			if user.Profile.AvatarObjectKey != "users/user_1/profile/avatar/source.png" || user.Profile.Gender != domain.UserGenderPrivate {
 				t.Fatal("omitted fields changed")
 			}
 			if name == "username" && (user.Profile.Username != "new" || !user.Profile.Birthday.Equal(date)) {
@@ -115,7 +115,7 @@ func TestDefaultUsername(t *testing.T) {
 func TestProfilePatchUploadFailures(t *testing.T) {
 	for _, name := range []string{"text only", "avatar only", "bad image", "large bytes", "large pixels", "bad name with image", "upload failure", "database failure", "disabled", "deleted"} {
 		t.Run(name, func(t *testing.T) {
-			users := &fakeUserRepository{got: &domain.User{ID: bson.NewObjectID(), Status: domain.UserStatusCreated, Profile: domain.UserProfile{Username: "old", AvatarObjectKey: defaultUserAvatarObjectKey}}}
+			users := &fakeUserRepository{got: &domain.User{ID: bson.NewObjectID(), Status: domain.UserStatusCreated, Profile: domain.UserProfile{Username: "old", AvatarObjectKey: "users/user_1/profile/avatar/source.png"}}}
 			uploader := &fakeAuthUploadService{}
 			cfg := validAuthConfig()
 			input := ProfilePatchInput{File: testImageReader(), FileName: "avatar.png"}
@@ -172,7 +172,7 @@ func TestProfilePatchUploadFailures(t *testing.T) {
 // TestLegacyProfileUpdateClearsOmittedBirthday preserves the original PUT semantics.
 func TestLegacyProfileUpdateClearsOmittedBirthday(t *testing.T) {
 	date := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
-	users := &fakeUserRepository{got: &domain.User{ID: bson.NewObjectID(), Status: domain.UserStatusCreated, Profile: domain.UserProfile{Username: "old", Birthday: &date, AvatarObjectKey: defaultUserAvatarObjectKey}}}
+	users := &fakeUserRepository{got: &domain.User{ID: bson.NewObjectID(), Status: domain.UserStatusCreated, Profile: domain.UserProfile{Username: "old", Birthday: &date, AvatarObjectKey: "users/user_1/profile/avatar/source.png"}}}
 	svc := newTestAuthService(users, &fakeAuthIdentityRepository{}, &fakeRefreshTokenRepository{}, &recordingPhoneVerificationService{})
 	user, err := svc.UpdateMyProfile(context.Background(), users.got.ID.Hex(), request.UpdateMyProfileInput{Username: "new", Gender: "private"})
 	if err != nil {
@@ -181,7 +181,7 @@ func TestLegacyProfileUpdateClearsOmittedBirthday(t *testing.T) {
 	if user.Profile.Birthday != nil {
 		t.Fatal("legacy PUT did not clear omitted birthday")
 	}
-	if user.Profile.AvatarObjectKey != defaultUserAvatarObjectKey {
+	if user.Profile.AvatarObjectKey != "users/user_1/profile/avatar/source.png" {
 		t.Fatal("legacy PUT lost avatar")
 	}
 }

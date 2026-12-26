@@ -156,11 +156,11 @@ func (s *fakeAuthService) SendPhoneCode(_ context.Context, _ request.SendPhoneCo
 }
 
 func (s *fakeAuthService) LoginWithPhone(_ context.Context, _ request.PhoneLoginInput) (*service.AuthResult, error) {
-	return &service.AuthResult{AccessToken: "access", RefreshToken: "refresh", User: &domain.User{ID: bson.NewObjectID(), Profile: domain.UserProfile{Username: "user", AvatarObjectKey: "user-avatar/default.jpg"}, Status: domain.UserStatusCreated}}, nil
+	return &service.AuthResult{AccessToken: "access", RefreshToken: "refresh", User: &domain.User{ID: bson.NewObjectID(), Profile: domain.UserProfile{Username: "user"}, Status: domain.UserStatusCreated}}, nil
 }
 
 func (s *fakeAuthService) LoginWithPhonePassword(_ context.Context, _ request.PhonePasswordLoginInput) (*service.AuthResult, error) {
-	return &service.AuthResult{AccessToken: "access", RefreshToken: "refresh", User: &domain.User{ID: bson.NewObjectID(), Profile: domain.UserProfile{Username: "user", AvatarObjectKey: "user-avatar/default.jpg"}, Status: domain.UserStatusCreated}}, nil
+	return &service.AuthResult{AccessToken: "access", RefreshToken: "refresh", User: &domain.User{ID: bson.NewObjectID(), Profile: domain.UserProfile{Username: "user"}, Status: domain.UserStatusCreated}}, nil
 }
 
 func (s *fakeAuthService) Refresh(_ context.Context, _ request.RefreshTokenInput) (*service.RefreshResult, error) {
@@ -184,11 +184,11 @@ func (s *fakeAuthService) GetSecurity(_ context.Context, _ string) (*domain.Auth
 }
 
 func (s *fakeAuthService) Me(_ context.Context, _ string) (*domain.User, error) {
-	return &domain.User{ID: bson.NewObjectID(), Profile: domain.UserProfile{Username: "user", AvatarObjectKey: "user-avatar/default.jpg"}, Status: domain.UserStatusCreated}, nil
+	return &domain.User{ID: bson.NewObjectID(), Profile: domain.UserProfile{Username: "user"}, Status: domain.UserStatusCreated}, nil
 }
 
 func (s *fakeAuthService) UpdateMyProfile(_ context.Context, _ string, _ request.UpdateMyProfileInput) (*domain.User, error) {
-	return &domain.User{ID: bson.NewObjectID(), Profile: domain.UserProfile{Username: "user", AvatarObjectKey: "user-avatar/default.jpg"}, Status: domain.UserStatusCreated}, nil
+	return &domain.User{ID: bson.NewObjectID(), Profile: domain.UserProfile{Username: "user"}, Status: domain.UserStatusCreated}, nil
 }
 
 func (s *fakeAuthService) DeleteMe(_ context.Context, _ string) error {
