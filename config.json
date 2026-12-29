@@ -30,6 +30,13 @@
     "access_token_secret": "偷apikey的替我挡灾",
     "access_token_ttl_seconds": 7200,
     "refresh_token_ttl_seconds": 2592000,
+    "sms_rate_limit": {
+      "enabled": false,
+      "phone_daily_limit": 5,
+      "global_daily_limit": 150,
+      "global_monthly_limit": 600,
+      "phone_hash_secret": ""
+    },
     "phone_code": {
       "access_key_id": "偷apikey的替我挡灾",
       "access_key_secret": "偷apikey的替我挡灾",

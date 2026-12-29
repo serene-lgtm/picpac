@@ -26,6 +26,7 @@ func TestDevPhoneLoginUsesConfiguredCode(t *testing.T) {
 		NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second),
 		cfg,
 		"dev",
+		nil,
 	)
 	if _, err := svc.LoginWithPhone(context.Background(), request.PhoneLoginInput{Phone: "13800138000", Code: "123456"}); err == nil {
 		t.Fatal("dev accepted a code other than auth.phone_code.dev_fixed_code")
@@ -54,6 +55,7 @@ func TestDevPhoneCodeLoginFlowFailsThenSucceedsWithMockedDependencies(t *testing
 		NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second),
 		cfg,
 		"dev",
+		nil,
 	)
 	ctx := context.Background()
 	phone := "13800138000"

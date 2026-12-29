@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -336,6 +337,11 @@ func (h *AuthHandler) DeleteMe(c *gin.Context) {
 }
 
 func respondAuthError(c *gin.Context, err error) {
+	var limit *service.SMSLimitError
+	if errors.As(err, &limit) && limit.RetryAfter > 0 {
+		seconds := (limit.RetryAfter + time.Second - 1) / time.Second
+		c.Header("Retry-After", strconv.FormatInt(int64(seconds), 10))
+	}
 	status := http.StatusInternalServerError
 	message := err.Error()
 	switch {
@@ -345,7 +351,9 @@ func respondAuthError(c *gin.Context, err error) {
 		status = http.StatusBadRequest
 	case errors.Is(err, service.ErrPasswordChanged):
 		status = http.StatusConflict
-	case errors.Is(err, service.ErrPhoneCodeRateLimited):
+	case errors.Is(err, service.ErrSMSServiceUnavailable):
+		status = http.StatusServiceUnavailable
+	case errors.Is(err, service.ErrPhoneCodeRateLimited), errors.Is(err, service.ErrPhoneCodeDailyLimit):
 		status = http.StatusTooManyRequests
 	case errors.Is(err, service.ErrPhoneVerificationUnavailable):
 		status = http.StatusBadGateway

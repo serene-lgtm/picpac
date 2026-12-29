@@ -69,7 +69,7 @@ func TestPNVSSendAndVerifyRequests(t *testing.T) {
 			for key, want := range map[string]string{
 				"SignName": "测试签名", "TemplateCode": "100001", "TemplateParam": `{"code":"##code##","min":"5"}`,
 				"CodeType": "1", "CodeLength": "6", "ValidTime": "300", "Interval": "60",
-				"DuplicatePolicy": "1", "ReturnVerifyCode": "false",
+				"DuplicatePolicy": "1", "AutoRetry": "0", "ReturnVerifyCode": "false",
 			} {
 				if req.Form.Get(key) != want {
 					t.Errorf("unexpected %s: %q", key, req.Form.Get(key))
@@ -290,7 +290,7 @@ func TestPNVSSendFailureDiagnostics(t *testing.T) {
 
 func TestPNVSRateLimitClassification(t *testing.T) {
 	t.Parallel()
-	for _, code := range []string{"FREQUENCY_FAIL", "BUSINESS_LIMIT_CONTROL"} {
+	for _, code := range []string{"FREQUENCY_FAIL", "BUSINESS_LIMIT_CONTROL", "isv.BUSINESS_LIMIT_CONTROL"} {
 		err := &pnvsResponseError{action: "send code", code: code, requestID: "test-request-id"}
 		if !errors.Is(err, errPhoneCodeRateLimited) {
 			t.Fatalf("expected %s to be classified as rate limited", code)
@@ -299,5 +299,17 @@ func TestPNVSRateLimitClassification(t *testing.T) {
 	err := &pnvsResponseError{action: "send code", code: "OTHER_ERROR", requestID: "test-request-id"}
 	if errors.Is(err, errPhoneCodeRateLimited) {
 		t.Fatal("unexpected rate-limit classification")
+	}
+}
+
+// TestPNVSSDKThrottleError checks the non-2xx SDK error path.
+func TestPNVSSDKThrottleError(t *testing.T) {
+	s := newTestPNVSService(t)
+	s.client.Transport = pnvsTestTransport(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 400, Body: io.NopCloser(strings.NewReader(`{"Code":"isv.BUSINESS_LIMIT_CONTROL","Message":"private"}`))}, nil
+	})
+	err := s.SendCode(t.Context(), "13800138000")
+	if !errors.Is(err, errPhoneCodeRateLimited) {
+		t.Fatalf("expected provider throttle, got %v", err)
 	}
 }

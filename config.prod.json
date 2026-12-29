@@ -31,6 +31,13 @@
   "auth": {
     "access_token_ttl_seconds": 7200,
     "refresh_token_ttl_seconds": 2592000,
+    "sms_rate_limit": {
+      "enabled": true,
+      "phone_daily_limit": 5,
+      "global_daily_limit": 150,
+      "global_monthly_limit": 600,
+      "phone_hash_secret": "${SMS_PHONE_HASH_SECRET}"
+    },
     "phone_code": {
       "access_key_id": "${SMS_ACCESS_KEY_ID}",
       "access_key_secret": "${SMS_ACCESS_KEY_SECRET}",

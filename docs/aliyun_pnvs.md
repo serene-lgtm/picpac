@@ -17,11 +17,19 @@ STS 临时凭证，`SchemeName` 可选且最长 20 个字符。应用从 `config
 
 顶层 `env` 必须为 `dev` 或 `prod`，修改后重启应用生效：
 
-- `dev`：不创建 PNVS 服务，不要求 PNVS 凭证。发送接口直接返回成功；登录校验
+- `dev`：不创建 PNVS 服务，不要求 PNVS 凭证。发送默认跳过限流，可显式启用模拟扣额。登录校验
   `auth.phone_code.dev_fixed_code`，默认值为 `123456`，无需先发送。用户创建和 token 签发保持原流程。
-- `prod`：发送和核验均直接调用 PNVS，不在 MongoDB 保存验证码或验证码状态。
+- `prod`：发送前先扣减额度，核验仍直接调用 PNVS。MongoDB 不存验证码内容。
 
-运行模式仅由 `env` 决定。验证码有效期、发送间隔、重复发送覆盖和核验均由 PNVS 管理。
+应用和 PNVS 共用 `auth.phone_code.interval_seconds`。验证码有效期、重复发送覆盖和核验由 PNVS 管理。SDK 重试和供应商自动替换签名重试均关闭。
+
+### 发送额度与部署
+
+- `auth.sms_rate_limit.enabled` 在 prod 默认开启，在 dev 默认关闭。开启时使用支持事务的 MongoDB 副本集或分片集群。开发测试应使用独立数据库。
+- 上线前将独立的随机密钥 `SMS_PHONE_HASH_SECRET` 注入生产配置渲染环境，对应 `auth.sms_rate_limit.phone_hash_secret`。直接使用服务器配置时须写入同一字段。至少 32 字节，不与 JWT 密钥复用。各副本与每次部署须保持一致，直接轮换会改变手机号计数键。不得提交密钥。
+- 默认 `phone_daily_limit=5`、`global_daily_limit=150`、`global_monthly_limit=600`。按北京时间自然日、自然月惰性重置。启用时缺少有效密钥或额度配置非法会阻止服务启动。
+- `sms_phone_quotas` 使用标准化号码的 HMAC-SHA256 十六进制值作为 `_id`，保存 `day`、`cnt` 和 UTC 时间 `lst`。`sms_global_quotas` 使用 `_id="sms"`，保存 `day`、`dcnt`、`mon`、`mcnt`。仅需默认唯一索引。
+- 按发送尝试扣额，无退款。事务提交和外部发送之间的进程故障也可能消耗额度。全站月额度达到 80%、90%、100% 时记录 `sms_quota_warning`，计数不等于运营商账单。
 
 `SchemeName` 留空时，请求会省略该参数以使用默认方案；显式传空字符串可能触发
 `lc.ASSERT_ERROR`（`header.schemeName` 非空断言失败）。

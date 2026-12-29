@@ -69,7 +69,7 @@ func TestResetPassword(t *testing.T) {
 			case "unknown environment":
 				env = "test"
 			}
-			svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, passwords, &fakeAuthUploadService{}, provider, NewTokenService(cfg.AccessTokenSecret, time.Hour), cfg, env)
+			svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, passwords, &fakeAuthUploadService{}, provider, NewTokenService(cfg.AccessTokenSecret, time.Hour), cfg, env, nil)
 			err := svc.ResetPassword(context.Background(), input)
 			success := name == "dev" || name == "prod" || name == "dev custom code"
 			if (err == nil) != success {

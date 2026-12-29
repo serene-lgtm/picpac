@@ -19,7 +19,7 @@ func TestLoadPhoneVerificationEnvironment(t *testing.T) {
 				"dashscope":{"api_key":"test","image_model":"test"},
 				"deepseek":{"api_key":"test","model":"test","base_url":"test"},
 				"mongo":{"uri":"test","database":"test"},
-				"auth":{"access_token_secret":"test","phone_code":{"dev_fixed_code":"654321","access_key_id":"pnvs-id","access_key_secret":"pnvs-secret","security_token":"pnvs-token","scheme_name":"scheme","sign_name":"sign","template_code":"100001","request_timeout_seconds":15,"valid_time_seconds":240,"interval_seconds":90,"duplicate_policy":2}}
+				"auth":{"access_token_secret":"test","sms_rate_limit":{"phone_hash_secret":"0123456789abcdef0123456789abcdef"},"phone_code":{"dev_fixed_code":"654321","access_key_id":"pnvs-id","access_key_secret":"pnvs-secret","security_token":"pnvs-token","scheme_name":"scheme","sign_name":"sign","template_code":"100001","request_timeout_seconds":15,"valid_time_seconds":240,"interval_seconds":90,"duplicate_policy":2}}
 			}`, env)
 			if err := os.WriteFile(path, []byte(body), 0600); err != nil {
 				t.Fatal(err)
@@ -43,5 +43,26 @@ func TestLoadPhoneVerificationEnvironment(t *testing.T) {
 				t.Fatal("environment or PNVS settings were not loaded")
 			}
 		})
+	}
+}
+
+// TestSMSRateLimitConfig checks deployment defaults and invalid production settings.
+func TestSMSRateLimitConfig(t *testing.T) {
+	cfg := SMSRateLimitConfig{PhoneDailyLimit: 5, GlobalDailyLimit: 150, GlobalMonthlyLimit: 600}
+	if cfg.Active("dev") || !cfg.Active("prod") || cfg.validate("dev", "") != nil {
+		t.Fatal("wrong environment defaults")
+	}
+	if cfg.validate("prod", "") == nil {
+		t.Fatal("missing secret accepted")
+	}
+	cfg.PhoneHashSecret = "0123456789abcdef0123456789abcdef"
+	if cfg.validate("prod", "jwt") != nil || cfg.validate("prod", cfg.PhoneHashSecret) == nil {
+		t.Fatal("require an independent secret")
+	}
+	for _, limits := range [][3]int{{0, 150, 600}, {-1, 150, 600}, {5, 4, 600}, {5, 150, 100}} {
+		cfg.PhoneDailyLimit, cfg.GlobalDailyLimit, cfg.GlobalMonthlyLimit = limits[0], limits[1], limits[2]
+		if cfg.validate("prod", "jwt") == nil {
+			t.Fatalf("invalid quota accepted: %v", limits)
+		}
 	}
 }

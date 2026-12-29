@@ -847,3 +847,27 @@ func (s *fakeAuthService) ResetPassword(_ context.Context, _ service.ResetPasswo
 func (s *fakeAuthService) PatchMyProfile(_ context.Context, _ string, _ service.ProfilePatchInput) (*domain.User, error) {
 	return &domain.User{}, nil
 }
+
+// TestSendPhoneCodeLimitResponses checks public error bodies and integer retry delays.
+func TestSendPhoneCodeLimitResponses(t *testing.T) {
+	for _, tc := range []struct {
+		err         error
+		status      int
+		retry, body string
+	}{
+		{&service.SMSLimitError{Cause: service.ErrPhoneCodeRateLimited, RetryAfter: 41500 * time.Millisecond}, 429, "42", "phone code send too frequently"},
+		{&service.SMSLimitError{Cause: service.ErrPhoneCodeDailyLimit, RetryAfter: 10 * time.Hour}, 429, "36000", "phone code daily limit reached"},
+		{&service.SMSLimitError{Cause: service.ErrSMSServiceUnavailable, RetryAfter: 5 * time.Hour}, 503, "18000", "sms service unavailable"},
+		{service.ErrSMSServiceUnavailable, 503, "", "sms service unavailable"},
+	} {
+		rec := httptest.NewRecorder()
+		router := gin.New()
+		h := NewAuthHandler(&fakeAuthService{err: tc.err}, fakeObjectURLSigner{})
+		const url = "/api/v1/auth/phone/code"
+		router.POST(url, h.SendPhoneCode)
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, url, strings.NewReader(`{"phone":"13800138000"}`)))
+		if rec.Code != tc.status || rec.Header().Get("Retry-After") != tc.retry || rec.Body.String() != `{"error":"`+tc.body+`"}` {
+			t.Fatalf("unexpected %d %v %v", rec.Code, rec.Header(), rec.Body)
+		}
+	}
+}

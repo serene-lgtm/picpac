@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -44,7 +45,11 @@ func newRouter(cfg *config.Configuration, bucket *oss.Bucket, db *mongo.Database
 	itemService := service.NewItemService(itemRepo, uploadService, categoryService)
 	packService := service.NewPackService(packRepo, itemRepo)
 	checklistService := service.NewChecklistService(checklistRepo, itemRepo)
-	authService := service.NewAuthService(userRepo, authIdentityRepo, refreshTokenRepo, passwordCredentialRepo, uploadService, verification, tokenService, cfg.Auth, cfg.Env)
+	if cfg.Env == "prod" && !cfg.Auth.SMSRateLimit.Active(cfg.Env) {
+		slog.Warn("sms_rate_limit_disabled")
+	}
+	smsQuota := service.NewSMSQuotaService(mongodb.NewSMSQuotaRepository(db), cfg.Auth)
+	authService := service.NewAuthService(userRepo, authIdentityRepo, refreshTokenRepo, passwordCredentialRepo, uploadService, verification, tokenService, cfg.Auth, cfg.Env, smsQuota)
 	chatClient := llm.NewDeepSeekChatClient(cfg.Deepseek)
 	recommendationAgent := agent.NewRecommendationPlannerAgent(chatClient)
 	itemDraftExtractionAgent := agent.NewChatItemDraftExtractionAgent(chatClient)

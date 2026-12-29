@@ -73,6 +73,7 @@ type MongoConfig struct {
 
 // AuthConfig defines authentication settings.
 type AuthConfig struct {
+	SMSRateLimit           SMSRateLimitConfig  `json:"sms_rate_limit"`
 	ProfileUpload          ProfileUploadConfig `json:"profile_upload"`
 	AccessTokenSecret      string              `json:"access_token_secret"`
 	AccessTokenTTLSeconds  int                 `json:"access_token_ttl_seconds"`
@@ -96,6 +97,7 @@ func Load(path string) (*Configuration, error) {
 	}
 
 	var cfg Configuration
+	cfg.Auth.SMSRateLimit = SMSRateLimitConfig{PhoneDailyLimit: 5, GlobalDailyLimit: 150, GlobalMonthlyLimit: 600}
 	if err := json.Unmarshal(body, &cfg); err != nil {
 		return nil, fmt.Errorf("decode config file: %w", err)
 	}
@@ -167,6 +169,10 @@ func validate(cfg *Configuration) error {
 	}
 	if strings.TrimSpace(cfg.Auth.AccessTokenSecret) == "" {
 		return fmt.Errorf("invalid config: auth.access_token_secret is required")
+	}
+	cfg.Auth.SMSRateLimit.PhoneHashSecret = strings.TrimSpace(cfg.Auth.SMSRateLimit.PhoneHashSecret)
+	if err := cfg.Auth.SMSRateLimit.validate(cfg.Env, cfg.Auth.AccessTokenSecret); err != nil {
+		return err
 	}
 	if cfg.Auth.AccessTokenTTLSeconds <= 0 {
 		cfg.Auth.AccessTokenTTLSeconds = 7200

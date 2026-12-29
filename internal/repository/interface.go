@@ -9,6 +9,11 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
+// SMSQuotaRepository consumes a send attempt atomically across both counters.
+type SMSQuotaRepository interface {
+	TryConsume(ctx context.Context, phoneHash string, now time.Time, policy domain.SMSQuotaPolicy) (domain.SMSQuotaDecision, error)
+}
+
 // ItemDraftQuotaRepository reserves AI batch parsing calls by account and calendar day.
 type ItemDraftQuotaRepository interface {
 	TryConsume(ctx context.Context, userID bson.ObjectID, day string, limit int) (bool, error)

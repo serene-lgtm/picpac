@@ -104,6 +104,14 @@ def prepare(source, output, destination):
                     stream.write(secrets.token_urlsafe(48))
             auth["access_token_secret"] = key_path.read_text(encoding="utf-8").strip()
 
+    sms = auth.get("sms_rate_limit", {})
+    if config.get("env") == "prod" and sms.get("enabled") is not False:
+        secret = sms.get("phone_hash_secret") or ""
+        if (not isinstance(secret, str) or len(secret.strip().encode()) < 32
+                or secret.strip() == auth["access_token_secret"].strip()
+                or secret.strip().startswith("${") or secret.strip() == PLACEHOLDER):
+            sys.exit("Set an independent SMS_PHONE_HASH_SECRET (at least 32 bytes) before deploying.")
+
     config["mongo"]["uri"] = uri
     Path(output).write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
     print(port)

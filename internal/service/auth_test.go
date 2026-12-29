@@ -293,6 +293,11 @@ func validAuthConfig() config.AuthConfig {
 	}
 }
 
+type allowSMS struct{}
+
+// TryConsume allows provider tests to run without a database.
+func (allowSMS) TryConsume(context.Context, string) error { return nil }
+
 func newTestAuthService(users *fakeUserRepository, identities *fakeAuthIdentityRepository, refreshTokens *fakeRefreshTokenRepository, verification *recordingPhoneVerificationService) AuthService {
 	cfg := validAuthConfig()
 	return NewAuthService(
@@ -305,6 +310,7 @@ func newTestAuthService(users *fakeUserRepository, identities *fakeAuthIdentityR
 		NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second),
 		cfg,
 		"prod",
+		allowSMS{},
 	)
 }
 
@@ -391,7 +397,7 @@ func TestLoginWithPhonePasswordReturnsTokens(t *testing.T) {
 	passwords := &fakeUserPasswordCredentialRepository{got: &domain.UserPasswordCredential{UserID: userID, PasswordHash: string(passwordHash), PasswordAlgo: passwordAlgorithmBcrypt, FailedAttemptCount: 2}}
 	refreshTokens := &fakeRefreshTokenRepository{}
 	cfg := validAuthConfig()
-	svc := NewAuthService(users, identities, refreshTokens, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod")
+	svc := NewAuthService(users, identities, refreshTokens, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod", nil)
 
 	result, err := svc.LoginWithPhonePassword(context.Background(), request.PhonePasswordLoginInput{
 		Phone:    "13800138000",
@@ -420,7 +426,7 @@ func TestLoginWithPhonePasswordRecordsFailure(t *testing.T) {
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	passwords := &fakeUserPasswordCredentialRepository{got: &domain.UserPasswordCredential{UserID: userID, PasswordHash: string(passwordHash), PasswordAlgo: passwordAlgorithmBcrypt, FailedAttemptCount: 1}}
 	cfg := validAuthConfig()
-	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod")
+	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod", nil)
 
 	_, err = svc.LoginWithPhonePassword(context.Background(), request.PhonePasswordLoginInput{
 		Phone:    "13800138000",
@@ -446,7 +452,7 @@ func TestLoginWithPhonePasswordLocksAfterMaxFailures(t *testing.T) {
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	passwords := &fakeUserPasswordCredentialRepository{got: &domain.UserPasswordCredential{UserID: userID, PasswordHash: string(passwordHash), PasswordAlgo: passwordAlgorithmBcrypt, FailedAttemptCount: 4}}
 	cfg := validAuthConfig()
-	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod")
+	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod", nil)
 
 	_, err = svc.LoginWithPhonePassword(context.Background(), request.PhonePasswordLoginInput{
 		Phone:    "13800138000",
@@ -473,7 +479,7 @@ func TestLoginWithPhonePasswordResetsFailuresAfterLockExpires(t *testing.T) {
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	passwords := &fakeUserPasswordCredentialRepository{got: &domain.UserPasswordCredential{UserID: userID, PasswordHash: string(passwordHash), PasswordAlgo: passwordAlgorithmBcrypt, FailedAttemptCount: 5, LockedUntil: &expiredLockedUntil}}
 	cfg := validAuthConfig()
-	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod")
+	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod", nil)
 
 	_, err = svc.LoginWithPhonePassword(context.Background(), request.PhonePasswordLoginInput{
 		Phone:    "13800138000",
@@ -500,7 +506,7 @@ func TestLoginWithPhonePasswordRejectsLockedCredential(t *testing.T) {
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	passwords := &fakeUserPasswordCredentialRepository{got: &domain.UserPasswordCredential{UserID: userID, PasswordHash: string(passwordHash), PasswordAlgo: passwordAlgorithmBcrypt, FailedAttemptCount: 5, LockedUntil: &lockedUntil}}
 	cfg := validAuthConfig()
-	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod")
+	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod", nil)
 
 	_, err = svc.LoginWithPhonePassword(context.Background(), request.PhonePasswordLoginInput{
 		Phone:    "13800138000",
@@ -521,7 +527,7 @@ func TestLoginWithPhonePasswordRejectsMissingCredential(t *testing.T) {
 	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	cfg := validAuthConfig()
-	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, &fakeUserPasswordCredentialRepository{}, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod")
+	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, &fakeUserPasswordCredentialRepository{}, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod", nil)
 
 	_, err := svc.LoginWithPhonePassword(context.Background(), request.PhonePasswordLoginInput{
 		Phone:    "13800138000",
@@ -540,7 +546,7 @@ func TestGetSecurityReturnsMaskedPhoneAndPasswordSetup(t *testing.T) {
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	passwords := &fakeUserPasswordCredentialRepository{got: &domain.UserPasswordCredential{UserID: userID, PasswordHash: "hash", PasswordAlgo: passwordAlgorithmBcrypt}}
 	cfg := validAuthConfig()
-	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod")
+	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod", nil)
 
 	security, err := svc.GetSecurity(context.Background(), userID.Hex())
 	if err != nil {
@@ -559,7 +565,7 @@ func TestGetSecurityReturnsFalseWhenPasswordMissing(t *testing.T) {
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	passwords := &fakeUserPasswordCredentialRepository{}
 	cfg := validAuthConfig()
-	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod")
+	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod", nil)
 
 	security, err := svc.GetSecurity(context.Background(), userID.Hex())
 	if err != nil {
@@ -577,7 +583,7 @@ func TestGetSecurityAllowsMissingPhoneIdentity(t *testing.T) {
 	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	passwords := &fakeUserPasswordCredentialRepository{got: &domain.UserPasswordCredential{UserID: userID, PasswordHash: "hash", PasswordAlgo: passwordAlgorithmBcrypt}}
 	cfg := validAuthConfig()
-	svc := NewAuthService(users, &fakeAuthIdentityRepository{}, &fakeRefreshTokenRepository{}, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod")
+	svc := NewAuthService(users, &fakeAuthIdentityRepository{}, &fakeRefreshTokenRepository{}, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod", nil)
 
 	security, err := svc.GetSecurity(context.Background(), userID.Hex())
 	if err != nil {
@@ -596,7 +602,7 @@ func TestSetupPasswordCreatesCredential(t *testing.T) {
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	passwords := &fakeUserPasswordCredentialRepository{}
 	cfg := validAuthConfig()
-	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod")
+	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod", nil)
 
 	err := svc.SetupPassword(context.Background(), request.SetupPasswordInput{
 		UserID:   userID.Hex(),
@@ -628,7 +634,7 @@ func TestSetupPasswordAllowsConfiguredSpecialCharacters(t *testing.T) {
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	passwords := &fakeUserPasswordCredentialRepository{}
 	cfg := validAuthConfig()
-	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod")
+	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod", nil)
 
 	err := svc.SetupPassword(context.Background(), request.SetupPasswordInput{
 		UserID:   userID.Hex(),
@@ -651,7 +657,7 @@ func TestSetupPasswordRejectsExistingCredential(t *testing.T) {
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	passwords := &fakeUserPasswordCredentialRepository{got: &domain.UserPasswordCredential{UserID: userID, PasswordHash: "hash"}}
 	cfg := validAuthConfig()
-	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod")
+	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod", nil)
 
 	err := svc.SetupPassword(context.Background(), request.SetupPasswordInput{
 		UserID:   userID.Hex(),
@@ -671,7 +677,7 @@ func TestSetupPasswordRejectsMismatchedPhone(t *testing.T) {
 	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: otherUserID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	cfg := validAuthConfig()
-	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, &fakeUserPasswordCredentialRepository{}, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod")
+	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, &fakeUserPasswordCredentialRepository{}, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod", nil)
 
 	err := svc.SetupPassword(context.Background(), request.SetupPasswordInput{
 		UserID:   userID.Hex(),
@@ -690,7 +696,7 @@ func TestSetupPasswordRejectsWeakPassword(t *testing.T) {
 	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	cfg := validAuthConfig()
-	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, &fakeUserPasswordCredentialRepository{}, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod")
+	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, &fakeUserPasswordCredentialRepository{}, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod", nil)
 
 	err := svc.SetupPassword(context.Background(), request.SetupPasswordInput{
 		UserID:   userID.Hex(),
@@ -709,7 +715,7 @@ func TestSetupPasswordRejectsLongPassword(t *testing.T) {
 	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	cfg := validAuthConfig()
-	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, &fakeUserPasswordCredentialRepository{}, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod")
+	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, &fakeUserPasswordCredentialRepository{}, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod", nil)
 
 	err := svc.SetupPassword(context.Background(), request.SetupPasswordInput{
 		UserID:   userID.Hex(),
@@ -728,7 +734,7 @@ func TestSetupPasswordRejectsInvalidPasswordCharacters(t *testing.T) {
 	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	identities := &fakeAuthIdentityRepository{got: &domain.AuthIdentity{UserID: userID, Provider: domain.AuthProviderPhone, Identifier: "+8613800138000", Status: domain.AuthIdentityStatusActive}}
 	cfg := validAuthConfig()
-	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, &fakeUserPasswordCredentialRepository{}, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod")
+	svc := NewAuthService(users, identities, &fakeRefreshTokenRepository{}, &fakeUserPasswordCredentialRepository{}, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod", nil)
 
 	err := svc.SetupPassword(context.Background(), request.SetupPasswordInput{
 		UserID:   userID.Hex(),
@@ -761,7 +767,7 @@ func TestChangePasswordUpdatesCredentialAndRevokesRefreshTokens(t *testing.T) {
 	}}
 	refreshTokens := &fakeRefreshTokenRepository{}
 	cfg := validAuthConfig()
-	svc := NewAuthService(users, &fakeAuthIdentityRepository{}, refreshTokens, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod")
+	svc := NewAuthService(users, &fakeAuthIdentityRepository{}, refreshTokens, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod", nil)
 
 	err = svc.ChangePassword(context.Background(), request.ChangePasswordInput{
 		UserID:      userID.Hex(),
@@ -797,7 +803,7 @@ func TestChangePasswordRejectsInvalidOldPassword(t *testing.T) {
 	passwords := &fakeUserPasswordCredentialRepository{got: &domain.UserPasswordCredential{UserID: userID, PasswordHash: string(oldPasswordHash), PasswordAlgo: passwordAlgorithmBcrypt}}
 	refreshTokens := &fakeRefreshTokenRepository{}
 	cfg := validAuthConfig()
-	svc := NewAuthService(users, &fakeAuthIdentityRepository{}, refreshTokens, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod")
+	svc := NewAuthService(users, &fakeAuthIdentityRepository{}, refreshTokens, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod", nil)
 
 	err = svc.ChangePassword(context.Background(), request.ChangePasswordInput{
 		UserID:      userID.Hex(),
@@ -818,7 +824,7 @@ func TestChangePasswordRejectsMissingCredential(t *testing.T) {
 	userID := bson.NewObjectID()
 	users := &fakeUserRepository{got: &domain.User{ID: userID, Profile: domain.UserProfile{Username: "用户8000"}, Status: domain.UserStatusCreated}}
 	cfg := validAuthConfig()
-	svc := NewAuthService(users, &fakeAuthIdentityRepository{}, &fakeRefreshTokenRepository{}, &fakeUserPasswordCredentialRepository{}, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod")
+	svc := NewAuthService(users, &fakeAuthIdentityRepository{}, &fakeRefreshTokenRepository{}, &fakeUserPasswordCredentialRepository{}, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod", nil)
 
 	err := svc.ChangePassword(context.Background(), request.ChangePasswordInput{
 		UserID:      userID.Hex(),
@@ -842,7 +848,7 @@ func TestChangePasswordRejectsSamePassword(t *testing.T) {
 	passwords := &fakeUserPasswordCredentialRepository{got: &domain.UserPasswordCredential{UserID: userID, PasswordHash: string(oldPasswordHash), PasswordAlgo: passwordAlgorithmBcrypt}}
 	refreshTokens := &fakeRefreshTokenRepository{}
 	cfg := validAuthConfig()
-	svc := NewAuthService(users, &fakeAuthIdentityRepository{}, refreshTokens, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod")
+	svc := NewAuthService(users, &fakeAuthIdentityRepository{}, refreshTokens, passwords, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Duration(cfg.AccessTokenTTLSeconds)*time.Second), cfg, "prod", nil)
 
 	err = svc.ChangePassword(context.Background(), request.ChangePasswordInput{
 		UserID:      userID.Hex(),
@@ -884,7 +890,7 @@ func TestRefreshRejectsRevokedToken(t *testing.T) {
 		ExpiresAt: time.Now().Add(time.Hour),
 		RevokedAt: &revokedAt,
 	}}
-	svc := NewAuthService(&fakeUserRepository{}, &fakeAuthIdentityRepository{}, refreshTokens, &fakeUserPasswordCredentialRepository{}, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, tokenService, cfg, "prod")
+	svc := NewAuthService(&fakeUserRepository{}, &fakeAuthIdentityRepository{}, refreshTokens, &fakeUserPasswordCredentialRepository{}, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, tokenService, cfg, "prod", nil)
 
 	_, err = svc.Refresh(context.Background(), request.RefreshTokenInput{RefreshToken: plain})
 	if err == nil || !strings.Contains(err.Error(), "refresh token is revoked") {
@@ -908,7 +914,7 @@ func TestRefreshReturnsAccessTokenWithoutRotatingRefreshToken(t *testing.T) {
 		TokenHash: hash,
 		ExpiresAt: time.Now().Add(time.Hour),
 	}}
-	svc := NewAuthService(users, &fakeAuthIdentityRepository{}, refreshTokens, &fakeUserPasswordCredentialRepository{}, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, tokenService, cfg, "prod")
+	svc := NewAuthService(users, &fakeAuthIdentityRepository{}, refreshTokens, &fakeUserPasswordCredentialRepository{}, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, tokenService, cfg, "prod", nil)
 
 	result, err := svc.Refresh(context.Background(), request.RefreshTokenInput{RefreshToken: plain})
 	if err != nil {
@@ -928,7 +934,7 @@ func TestLogoutRevokesRefreshToken(t *testing.T) {
 	cfg := validAuthConfig()
 	tokenService := NewTokenService(cfg.AccessTokenSecret, time.Hour)
 	refreshTokens := &fakeRefreshTokenRepository{}
-	svc := NewAuthService(&fakeUserRepository{}, &fakeAuthIdentityRepository{}, refreshTokens, &fakeUserPasswordCredentialRepository{}, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, tokenService, cfg, "prod")
+	svc := NewAuthService(&fakeUserRepository{}, &fakeAuthIdentityRepository{}, refreshTokens, &fakeUserPasswordCredentialRepository{}, &fakeAuthUploadService{}, &recordingPhoneVerificationService{}, tokenService, cfg, "prod", nil)
 
 	if err := svc.Logout(context.Background(), request.LogoutInput{RefreshToken: "refresh"}); err != nil {
 		t.Fatalf("Logout returned error: %v", err)

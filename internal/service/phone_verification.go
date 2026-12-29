@@ -14,6 +14,7 @@ import (
 	openapi "github.com/alibabacloud-go/darabonba-openapi/v2/client"
 	dypnsapi "github.com/alibabacloud-go/dypnsapi-20170525/v3/client"
 	"github.com/alibabacloud-go/tea/dara"
+	"github.com/alibabacloud-go/tea/tea"
 )
 
 const aliyunPNVSEndpoint = "dypnsapi.aliyuncs.com"
@@ -130,6 +131,7 @@ func (s *AliyunPhoneVerificationService) SendCode(ctx context.Context, phone str
 	}
 	// Provider verification requires the placeholder instead of a locally generated code.
 	resp, err := client.SendSmsVerifyCodeWithOptions(&dypnsapi.SendSmsVerifyCodeRequest{
+		AutoRetry:        dara.Int64(0),
 		PhoneNumber:      dara.String(phone),
 		CountryCode:      dara.String("86"),
 		SchemeName:       s.schemeName(),
@@ -238,6 +240,10 @@ func pnvsCallError(ctx context.Context, action string, err error) error {
 		return fmt.Errorf("aliyun pnvs %s: %w", action, ctx.Err())
 	}
 	// SDK errors can contain the signed URL with the phone and verification code.
+	var sdkErr *tea.SDKError
+	if action == "send code" && errors.As(err, &sdkErr) && isPNVSRateLimitCode(dara.StringValue(sdkErr.Code)) {
+		return errPhoneCodeRateLimited
+	}
 	return &pnvsRequestError{action: action, cause: err}
 }
 
@@ -260,7 +266,7 @@ func pnvsDigits(value string) bool {
 
 func isPNVSRateLimitCode(code string) bool {
 	switch strings.ToUpper(strings.TrimSpace(code)) {
-	case "FREQUENCY_FAIL", "BUSINESS_LIMIT_CONTROL":
+	case "FREQUENCY_FAIL", "BUSINESS_LIMIT_CONTROL", "ISV.BUSINESS_LIMIT_CONTROL":
 		return true
 	default:
 		return false

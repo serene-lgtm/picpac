@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
 	"time"
 	"unicode"
@@ -86,6 +87,8 @@ type authService struct {
 	passwords       repository.UserPasswordCredentialRepository
 	uploader        UploadService
 	verification    PhoneVerificationService
+	smsQuota        SMSQuotaService
+	limitSMS        bool
 	env             string
 	devFixedCode    string
 	tokens          TokenService
@@ -104,6 +107,7 @@ func NewAuthService(
 	tokens TokenService,
 	authConfig config.AuthConfig,
 	env string,
+	smsQuota SMSQuotaService,
 ) AuthService {
 	devFixedCode := strings.TrimSpace(authConfig.PhoneCode.DevFixedCode)
 	if devFixedCode == "" {
@@ -117,6 +121,8 @@ func NewAuthService(
 		passwords:       passwords,
 		uploader:        uploader,
 		verification:    verification,
+		smsQuota:        smsQuota,
+		limitSMS:        authConfig.SMSRateLimit.Active(env),
 		env:             env,
 		devFixedCode:    devFixedCode,
 		tokens:          tokens,
@@ -125,26 +131,37 @@ func NewAuthService(
 	}
 }
 
-// SendPhoneCode sends a phone login code.
+// SendPhoneCode consumes the shared login, registration and reset send allowance.
 func (s *authService) SendPhoneCode(ctx context.Context, input request.SendPhoneCodeInput) error {
 	phone, err := normalizePhone(input.Phone)
 	if err != nil {
 		return err
 	}
-	if s.env == "dev" {
-		return nil
-	}
-	if s.env != "prod" || s.verification == nil {
+	if s.env != "dev" && (s.env != "prod" || s.verification == nil) {
 		return &phoneVerificationError{public: ErrPhoneVerificationUnavailable, cause: fmt.Errorf("phone verification service is not configured")}
 	}
 
+	if s.limitSMS {
+		if s.smsQuota == nil {
+			return ErrSMSServiceUnavailable
+		}
+		if err := s.smsQuota.TryConsume(ctx, phone); err != nil {
+			return err
+		}
+	}
+	if s.env == "dev" {
+		return nil
+	}
+	// Never send from the retriable MongoDB transaction or refund an attempt.
 	if err := s.verification.SendCode(ctx, phone); err != nil {
+		slog.Warn("sms_send_failed", "throttled", errors.Is(err, errPhoneCodeRateLimited))
 		if errors.Is(err, errPhoneCodeRateLimited) {
 			return &phoneVerificationError{public: ErrPhoneCodeRateLimited, cause: err}
 		}
 		return &phoneVerificationError{public: ErrPhoneVerificationUnavailable, cause: err}
 	}
 
+	slog.Info("sms_send_accepted")
 	return nil
 }
 

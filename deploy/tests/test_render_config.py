@@ -30,13 +30,14 @@ class RenderConfigTests(unittest.TestCase):
         config = self.render({
             "MONGO_AUTH_SOURCE": "admin",
             "MONGO_PASSWORD": value, "OSS_ACCESS_KEY_SECRET": value,
-            "DEEPSEEK_API_KEY": value,
+            "DEEPSEEK_API_KEY": value, "SMS_PHONE_HASH_SECRET": value,
         })
         self.assertEqual(config["env"], "prod")
         self.assertEqual(config["mongo"]["service"], "mongo.picpac.svc.cluster.local")
         self.assertEqual(config["mongo"]["password"], value)
         self.assertEqual(config["oss"]["access_key_secret"], value)
         self.assertEqual(config["deepseek"]["api_key"], value)
+        self.assertEqual(config["auth"]["sms_rate_limit"]["phone_hash_secret"], value)
 
     def test_fixed_mongo_and_sms_settings_ignore_old_actions_variables(self):
         names = ["MONGO_SERVICE", "MONGO_PORT", "MONGO_USERNAME", "MONGO_DATABASE", "SMS_SIGN_NAME", "SMS_TEMPLATE_CODE", "SMS_SCHEME_NAME"]
@@ -102,11 +103,20 @@ class RenderConfigTests(unittest.TestCase):
                         RENDERER.render(ROOT / "config.prod.json", output, values)
                     self.assertFalse(output.exists())
 
+    def test_missing_sms_secret_blocks_production_config_before_replacement(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, output, saved = (Path(directory) / name for name in ["incoming.json", "runtime.json", "server.json"])
+            RENDERER.render(ROOT / "config.prod.json", source, {"MONGO_PASSWORD": "test-only-password"})
+            with self.assertRaisesRegex(SystemExit, "SMS_PHONE_HASH_SECRET"):
+                PREPARER.prepare(source, output, saved)
+            self.assertFalse(output.exists())
+
     def test_actual_template_renders_to_application_runtime_config(self):
         with tempfile.TemporaryDirectory() as directory:
             source, output, saved = (Path(directory) / name for name in ["incoming.json", "runtime.json", "server.json"])
             RENDERER.render(ROOT / "config.prod.json", source, {
                 "MONGO_PASSWORD": "test-only-password",
+                "SMS_PHONE_HASH_SECRET": "test-only-quota-secret-" * 2,
             })
             with redirect_stdout(io.StringIO()) as stdout:
                 PREPARER.prepare(source, output, saved)
