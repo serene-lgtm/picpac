@@ -66,3 +66,23 @@ func TestSMSRateLimitConfig(t *testing.T) {
 		}
 	}
 }
+
+// TestVerificationRateLimitConfig checks independent activation and shared secret validation.
+func TestVerificationRateLimitConfig(t *testing.T) {
+	off := false
+	auth := AuthConfig{SMSRateLimit: SMSRateLimitConfig{Enabled: &off}, PhoneCode: AliyunPNVSConfig{RequestTimeoutSeconds: 10}}
+	c := SMSVerificationRateLimitConfig{MaxFailedAttempts: 5, WindowSeconds: 300, ReservationTimeoutSeconds: 30}
+	if c.Active("dev") || !c.Active("prod") || c.validate("prod", auth) == nil {
+		t.Fatal("verification requires a secret even when sending limits are disabled")
+	}
+	auth.SMSRateLimit.PhoneHashSecret = "0123456789abcdef0123456789abcdef"
+	if err := c.validate("prod", auth); err != nil {
+		t.Fatal(err)
+	}
+	for _, limits := range [][3]int{{0, 300, 30}, {5, 0, 30}, {5, 300, 16}} {
+		c.MaxFailedAttempts, c.WindowSeconds, c.ReservationTimeoutSeconds = limits[0], limits[1], limits[2]
+		if c.validate("prod", auth) == nil {
+			t.Fatalf("invalid limits: %v", limits)
+		}
+	}
+}

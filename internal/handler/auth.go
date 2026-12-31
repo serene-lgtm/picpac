@@ -353,7 +353,7 @@ func respondAuthError(c *gin.Context, err error) {
 		status = http.StatusConflict
 	case errors.Is(err, service.ErrSMSServiceUnavailable):
 		status = http.StatusServiceUnavailable
-	case errors.Is(err, service.ErrPhoneCodeRateLimited), errors.Is(err, service.ErrPhoneCodeDailyLimit):
+	case errors.Is(err, service.ErrPhoneCodeRateLimited), errors.Is(err, service.ErrPhoneCodeDailyLimit), errors.Is(err, service.ErrPhoneVerificationRateLimited):
 		status = http.StatusTooManyRequests
 	case errors.Is(err, service.ErrPhoneVerificationUnavailable):
 		status = http.StatusBadGateway

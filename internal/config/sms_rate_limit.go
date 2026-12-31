@@ -29,6 +29,10 @@ func (c SMSRateLimitConfig) validate(env, jwtSecret string) error {
 	if c.PhoneDailyLimit <= 0 || c.PhoneDailyLimit > c.GlobalDailyLimit || c.GlobalDailyLimit > c.GlobalMonthlyLimit {
 		return fmt.Errorf("invalid config: require 0 < phone_daily_limit <= global_daily_limit <= global_monthly_limit")
 	}
+	return c.validateSecret(jwtSecret)
+}
+
+func (c SMSRateLimitConfig) validateSecret(jwtSecret string) error {
 	secret := strings.TrimSpace(c.PhoneHashSecret)
 	if len(secret) < 32 || secret == strings.TrimSpace(jwtSecret) || strings.HasPrefix(secret, "${") {
 		return fmt.Errorf("invalid config: auth.sms_rate_limit.phone_hash_secret requires a separate secret of at least 32 bytes")

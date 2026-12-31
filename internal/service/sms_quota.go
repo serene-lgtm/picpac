@@ -61,11 +61,15 @@ func NewSMSQuotaService(repo repository.SMSQuotaRepository, cfg config.AuthConfi
 	}
 }
 
+func smsPhoneHash(secret []byte, normalizedPhone string) string {
+	mac := hmac.New(sha256.New, secret)
+	mac.Write([]byte(normalizedPhone))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
 // TryConsume permanently charges the phone and site even if the subsequent send fails.
 func (s *smsQuotaService) TryConsume(ctx context.Context, normalizedPhone string) error {
-	mac := hmac.New(sha256.New, s.secret)
-	mac.Write([]byte(normalizedPhone))
-	key := hex.EncodeToString(mac.Sum(nil))
+	key := smsPhoneHash(s.secret, normalizedPhone)
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	now := s.now().In(beijingTime)

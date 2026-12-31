@@ -80,20 +80,22 @@ type AuthService interface {
 }
 
 type authService struct {
-	profileUpload   config.ProfileUploadConfig
-	users           repository.UserRepository
-	identities      repository.AuthIdentityRepository
-	refreshTokens   repository.RefreshTokenRepository
-	passwords       repository.UserPasswordCredentialRepository
-	uploader        UploadService
-	verification    PhoneVerificationService
-	smsQuota        SMSQuotaService
-	limitSMS        bool
-	env             string
-	devFixedCode    string
-	tokens          TokenService
-	passwordConfig  config.PasswordConfig
-	refreshTokenTTL time.Duration
+	profileUpload     config.ProfileUploadConfig
+	users             repository.UserRepository
+	identities        repository.AuthIdentityRepository
+	refreshTokens     repository.RefreshTokenRepository
+	passwords         repository.UserPasswordCredentialRepository
+	uploader          UploadService
+	verification      PhoneVerificationService
+	verificationQuota SMSVerificationQuotaService
+	limitVerification bool
+	smsQuota          SMSQuotaService
+	limitSMS          bool
+	env               string
+	devFixedCode      string
+	tokens            TokenService
+	passwordConfig    config.PasswordConfig
+	refreshTokenTTL   time.Duration
 }
 
 // NewAuthService creates an auth service.
@@ -108,26 +110,29 @@ func NewAuthService(
 	authConfig config.AuthConfig,
 	env string,
 	smsQuota SMSQuotaService,
+	verificationQuota SMSVerificationQuotaService,
 ) AuthService {
 	devFixedCode := strings.TrimSpace(authConfig.PhoneCode.DevFixedCode)
 	if devFixedCode == "" {
 		devFixedCode = "123456"
 	}
 	return &authService{
-		profileUpload:   authConfig.ProfileUpload.WithDefaults(),
-		users:           users,
-		identities:      identities,
-		refreshTokens:   refreshTokens,
-		passwords:       passwords,
-		uploader:        uploader,
-		verification:    verification,
-		smsQuota:        smsQuota,
-		limitSMS:        authConfig.SMSRateLimit.Active(env),
-		env:             env,
-		devFixedCode:    devFixedCode,
-		tokens:          tokens,
-		passwordConfig:  authConfig.Password,
-		refreshTokenTTL: time.Duration(authConfig.RefreshTokenTTLSeconds) * time.Second,
+		profileUpload:     authConfig.ProfileUpload.WithDefaults(),
+		users:             users,
+		identities:        identities,
+		refreshTokens:     refreshTokens,
+		passwords:         passwords,
+		uploader:          uploader,
+		verification:      verification,
+		verificationQuota: verificationQuota,
+		limitVerification: authConfig.SMSVerificationRateLimit.Active(env),
+		smsQuota:          smsQuota,
+		limitSMS:          authConfig.SMSRateLimit.Active(env),
+		env:               env,
+		devFixedCode:      devFixedCode,
+		tokens:            tokens,
+		passwordConfig:    authConfig.Password,
+		refreshTokenTTL:   time.Duration(authConfig.RefreshTokenTTLSeconds) * time.Second,
 	}
 }
 
@@ -178,17 +183,8 @@ func (s *authService) LoginWithPhone(ctx context.Context, input request.PhoneLog
 	if len(code) != 6 || !pnvsDigits(code) {
 		return nil, fmt.Errorf("phone code is invalid")
 	}
-	if s.env == "dev" {
-		if code != s.devFixedCode {
-			return nil, fmt.Errorf("phone code is invalid")
-		}
-	} else {
-		if s.env != "prod" || s.verification == nil {
-			return nil, &phoneVerificationError{public: ErrPhoneVerificationUnavailable, cause: fmt.Errorf("phone verification service is not configured")}
-		}
-		if err := s.verifyPhoneCode(ctx, phone, code); err != nil {
-			return nil, err
-		}
+	if err := s.verifyPhoneCode(ctx, phone, code); err != nil {
+		return nil, err
 	}
 
 	user, err := s.getOrCreatePhoneUser(ctx, phone)
@@ -199,7 +195,42 @@ func (s *authService) LoginWithPhone(ctx context.Context, input request.PhoneLog
 }
 
 func (s *authService) verifyPhoneCode(ctx context.Context, phone, code string) error {
-	valid, err := s.verification.VerifyCode(ctx, phone, code)
+	if s.env != "dev" && (s.env != "prod" || s.verification == nil) {
+		return &phoneVerificationError{public: ErrPhoneVerificationUnavailable, cause: fmt.Errorf("phone verification service is not configured")}
+	}
+	var res domain.SMSVerificationReservation
+	var err error
+	if s.limitVerification {
+		if s.verificationQuota == nil {
+			return ErrSMSServiceUnavailable
+		}
+		res, err = s.verificationQuota.Reserve(ctx, phone)
+		if err != nil {
+			return err
+		}
+	}
+
+	var valid bool
+	if s.env == "dev" {
+		valid = code == s.devFixedCode
+	} else {
+		valid, err = s.verification.VerifyCode(ctx, phone, code)
+	}
+
+	if s.limitVerification {
+		var settleErr error
+		switch {
+		case err != nil:
+			settleErr = s.verificationQuota.Release(ctx, res)
+		case valid:
+			settleErr = s.verificationQuota.RecordSuccess(ctx, res)
+		default:
+			settleErr = s.verificationQuota.RecordFailure(ctx, res)
+		}
+		if settleErr != nil {
+			return settleErr
+		}
+	}
 	if err != nil {
 		return &phoneVerificationError{public: ErrPhoneVerificationUnavailable, cause: err}
 	}

@@ -73,17 +73,8 @@ func (s *authService) ResetPassword(ctx context.Context, input ResetPasswordInpu
 	if err != nil {
 		return fmt.Errorf("hash password failed: %w", err)
 	}
-	if s.env == "dev" {
-		if code != s.devFixedCode {
-			return fmt.Errorf("phone code is invalid")
-		}
-	} else {
-		if s.env != "prod" || s.verification == nil {
-			return &phoneVerificationError{public: ErrPhoneVerificationUnavailable, cause: fmt.Errorf("phone verification service is not configured")}
-		}
-		if err := s.verifyPhoneCode(ctx, phone, code); err != nil {
-			return err
-		}
+	if err := s.verifyPhoneCode(ctx, phone, code); err != nil {
+		return err
 	}
 	if err := s.passwords.UpdatePasswordAndRevokeTokens(ctx, userID, credential.PasswordHash, hash, passwordAlgorithmBcrypt, time.Now().UTC()); err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
