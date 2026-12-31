@@ -147,7 +147,7 @@ func TestProfilePatchUploadFailures(t *testing.T) {
 			case "deleted":
 				users.got.Status = domain.UserStatusDeleted
 			}
-			svc := NewAuthService(users, &fakeAuthIdentityRepository{}, &fakeRefreshTokenRepository{}, &fakeUserPasswordCredentialRepository{}, uploader, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Hour), cfg, "dev", nil)
+			svc := NewAuthService(users, &fakeAuthIdentityRepository{}, &fakeRefreshTokenRepository{}, &fakeUserPasswordCredentialRepository{}, uploader, &recordingPhoneVerificationService{}, NewTokenService(cfg.AccessTokenSecret, time.Hour), cfg, "dev", nil, nil)
 			_, err := svc.PatchMyProfile(context.Background(), users.got.ID.Hex(), input)
 			success := name == "text only" || name == "avatar only"
 			if (err == nil) != success {

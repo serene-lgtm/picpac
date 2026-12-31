@@ -19,7 +19,7 @@ STS 临时凭证，`SchemeName` 可选且最长 20 个字符。应用从 `config
 
 - `dev`：不创建 PNVS 服务，不要求 PNVS 凭证。发送默认跳过限流，可显式启用模拟扣额。登录校验
   `auth.phone_code.dev_fixed_code`，默认值为 `123456`，无需先发送。用户创建和 token 签发保持原流程。
-- `prod`：发送前先扣减额度，核验仍直接调用 PNVS。MongoDB 不存验证码内容。
+- `prod`：发送前先扣减额度，核验在独立的手机号额度内调用 PNVS。MongoDB 不存验证码内容。
 
 应用和 PNVS 共用 `auth.phone_code.interval_seconds`。验证码有效期、重复发送覆盖和核验由 PNVS 管理。SDK 重试和供应商自动替换签名重试均关闭。
 
@@ -55,6 +55,25 @@ STS 临时凭证，`SchemeName` 可选且最长 20 个字符。应用从 `config
 
 认证流程使用 `PhoneVerificationService` 发送及核验，不再装配 `FakeSMSService`。
 账号处理和 token 签发仍由业务层负责。
+
+## 验证码核验额度
+
+`auth.sms_verification_rate_limit` 独立于发送限流。默认配置如下。
+
+| 配置项 | 默认值 | 含义 |
+|---|---|---|
+| `enabled` | prod 开启，dev 关闭 | dev 显式开启后使用固定码走完整限流流程，无需发送短信 |
+| `max_failed_attempts` | 5 | 同一手机号的失败和预占合计上限 |
+| `window_seconds` | 300 | 每条失败记录保留的秒数 |
+| `reservation_timeout_seconds` | 30 | 单次核验预占的最大秒数，必须大于供应商超时加两次数据库操作的时间预算（共 6 秒） |
+
+- 只要发送或核验任一限流开启，就必须配置同一个 `auth.sms_rate_limit.phone_hash_secret`。生产环境使用原有 `SMS_PHONE_HASH_SECRET`，不需要新密钥。所有副本保持配置一致。
+- 登录、新用户注册和重置密码在同一个核验入口按手机号处理。重发、切换接口和设备均不清零。普通密码登录不经过该入口。
+- MongoDB 集合 `sms_verification_quotas` 以标准化手机号的 HMAC-SHA256 为 `_id`。`fat` 保存失败时间数组，`pd` 保存预占数组，其中 `rid` 为 BSON ObjectID，`exp` 为到期时间。无明文手机号或验证码。
+- 每次申请都使用数据库时间过滤失效记录，在单文档原子更新中判断容量并预占。名额用完返回 `429` 和 `Retry-After`。核验在数据库操作外执行，按仍有效的预占 ID 提交一次结果。`PASS` 清空已有失败，`UNKNOWN` 追加失败，服务异常仅释放当前名额。其他并发请求的有效预占保留。
+- 存储不可用、无法确认提交或核验结果迟到时返回 `503`，不继续登录或重置密码。进程退出或写入失败可能导致一次失败未能记入窗口，残留预占按自身到期时间释放。
+- 启动时为顶层 `exp` 创建 TTL 索引，清理时间为最后一个名额的到期时间。记录全部释放后可立即清理。判断是否限流无须等待 TTL 后台任务。
+- 使用本地测试副本集设置 `PICPAC_TEST_MONGO_URI` 后执行 `go test -count=1 ./cmd ./internal/repository/mongodb -run 'Test(SMSVerification|Verification)'`，使用隔离的临时库和开发固定码，不发送真实短信。
 
 ## 官方依据
 

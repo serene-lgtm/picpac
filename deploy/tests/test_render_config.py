@@ -111,6 +111,16 @@ class RenderConfigTests(unittest.TestCase):
                 PREPARER.prepare(source, output, saved)
             self.assertFalse(output.exists())
 
+    def test_verification_still_requires_secret_with_send_limits_off(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, output, saved = (Path(directory) / name for name in ["incoming.json", "runtime.json", "server.json"])
+            config = self.render({"MONGO_PASSWORD": "test-only-password"})
+            config["auth"]["sms_rate_limit"]["enabled"] = False
+            source.write_text(json.dumps(config), encoding="utf-8")
+            with self.assertRaisesRegex(SystemExit, "SMS_PHONE_HASH_SECRET"):
+                PREPARER.prepare(source, output, saved)
+            self.assertFalse(output.exists())
+
     def test_actual_template_renders_to_application_runtime_config(self):
         with tempfile.TemporaryDirectory() as directory:
             source, output, saved = (Path(directory) / name for name in ["incoming.json", "runtime.json", "server.json"])

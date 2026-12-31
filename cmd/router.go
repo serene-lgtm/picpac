@@ -48,8 +48,12 @@ func newRouter(cfg *config.Configuration, bucket *oss.Bucket, db *mongo.Database
 	if cfg.Env == "prod" && !cfg.Auth.SMSRateLimit.Active(cfg.Env) {
 		slog.Warn("sms_rate_limit_disabled")
 	}
+	if cfg.Env == "prod" && !cfg.Auth.SMSVerificationRateLimit.Active(cfg.Env) {
+		slog.Warn("sms_verification_rate_limit_disabled")
+	}
+	verificationQuota := service.NewSMSVerificationQuotaService(mongodb.NewSMSVerificationQuotaRepository(db), cfg.Auth)
 	smsQuota := service.NewSMSQuotaService(mongodb.NewSMSQuotaRepository(db), cfg.Auth)
-	authService := service.NewAuthService(userRepo, authIdentityRepo, refreshTokenRepo, passwordCredentialRepo, uploadService, verification, tokenService, cfg.Auth, cfg.Env, smsQuota)
+	authService := service.NewAuthService(userRepo, authIdentityRepo, refreshTokenRepo, passwordCredentialRepo, uploadService, verification, tokenService, cfg.Auth, cfg.Env, smsQuota, verificationQuota)
 	chatClient := llm.NewDeepSeekChatClient(cfg.Deepseek)
 	recommendationAgent := agent.NewRecommendationPlannerAgent(chatClient)
 	itemDraftExtractionAgent := agent.NewChatItemDraftExtractionAgent(chatClient)

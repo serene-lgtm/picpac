@@ -105,7 +105,10 @@ def prepare(source, output, destination):
             auth["access_token_secret"] = key_path.read_text(encoding="utf-8").strip()
 
     sms = auth.get("sms_rate_limit", {})
-    if config.get("env") == "prod" and sms.get("enabled") is not False:
+    verification = auth.get("sms_verification_rate_limit", {})
+    if config.get("env") == "prod" and (
+        sms.get("enabled") is not False or verification.get("enabled") is not False
+    ):
         secret = sms.get("phone_hash_secret") or ""
         if (not isinstance(secret, str) or len(secret.strip().encode()) < 32
                 or secret.strip() == auth["access_token_secret"].strip()

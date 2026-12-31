@@ -73,13 +73,14 @@ type MongoConfig struct {
 
 // AuthConfig defines authentication settings.
 type AuthConfig struct {
-	SMSRateLimit           SMSRateLimitConfig  `json:"sms_rate_limit"`
-	ProfileUpload          ProfileUploadConfig `json:"profile_upload"`
-	AccessTokenSecret      string              `json:"access_token_secret"`
-	AccessTokenTTLSeconds  int                 `json:"access_token_ttl_seconds"`
-	RefreshTokenTTLSeconds int                 `json:"refresh_token_ttl_seconds"`
-	PhoneCode              AliyunPNVSConfig    `json:"phone_code"`
-	Password               PasswordConfig      `json:"password"`
+	SMSVerificationRateLimit SMSVerificationRateLimitConfig `json:"sms_verification_rate_limit"`
+	SMSRateLimit             SMSRateLimitConfig             `json:"sms_rate_limit"`
+	ProfileUpload            ProfileUploadConfig            `json:"profile_upload"`
+	AccessTokenSecret        string                         `json:"access_token_secret"`
+	AccessTokenTTLSeconds    int                            `json:"access_token_ttl_seconds"`
+	RefreshTokenTTLSeconds   int                            `json:"refresh_token_ttl_seconds"`
+	PhoneCode                AliyunPNVSConfig               `json:"phone_code"`
+	Password                 PasswordConfig                 `json:"password"`
 }
 
 // PasswordConfig defines password credential settings.
@@ -97,6 +98,7 @@ func Load(path string) (*Configuration, error) {
 	}
 
 	var cfg Configuration
+	cfg.Auth.SMSVerificationRateLimit = SMSVerificationRateLimitConfig{MaxFailedAttempts: 5, WindowSeconds: 300, ReservationTimeoutSeconds: 30}
 	cfg.Auth.SMSRateLimit = SMSRateLimitConfig{PhoneDailyLimit: 5, GlobalDailyLimit: 150, GlobalMonthlyLimit: 600}
 	if err := json.Unmarshal(body, &cfg); err != nil {
 		return nil, fmt.Errorf("decode config file: %w", err)
@@ -189,6 +191,9 @@ func validate(cfg *Configuration) error {
 	}
 	if cfg.Auth.PhoneCode.RequestTimeoutSeconds <= 0 {
 		cfg.Auth.PhoneCode.RequestTimeoutSeconds = 10
+	}
+	if err := cfg.Auth.SMSVerificationRateLimit.validate(cfg.Env, cfg.Auth); err != nil {
+		return err
 	}
 	if cfg.Auth.PhoneCode.ValidTimeSeconds <= 0 {
 		cfg.Auth.PhoneCode.ValidTimeSeconds = 300
